@@ -97,7 +97,7 @@ Each stdio connection starts a fresh Chromium session on first use. The browser 
 - Use `openpanel_project_menu` for context menus, `openpanel_details` for assignments or alternatives, `openpanel_resize` for separators, `openpanel_hover` for plot and help text, and `openpanel_key` for navigation and shortcuts. Check `openpanel_saved` for the committed project name and timestamp before `openpanel_reload`. Use `openpanel_dismiss` for dialog backdrops. Use `openpanel_reference` to obtain the destination of an OMIP link without contacting the site. The library brand link uses `openpanel_home`.
 - Open Import and activate the intended menu item. Once the view reports a pending chooser, send a basename and inline text to `openpanel_upload` or omit text to cancel. Activate an export and handle any confirmation separately before calling `openpanel_download`. Files are limited to 8 MiB and the client's message limits. PDF data is base64. Native file pickers, external browsing, host-only commands and service workers are outside the session.
 
-Run `npm run test:mcp` after building to compare direct Chromium interaction and MCP stdio on disposable projects.
+Run `npm run build` and `npm run build:module` before `npm run test:mcp`. The tests compare direct Chromium interaction and MCP stdio on disposable projects. Test fixtures also mount the packaged module, interrupt asset loads and reopen the cached PWA after shutting down a temporary loopback preview.
 
 ## Browser support and deployment
 

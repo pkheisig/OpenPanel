@@ -9,9 +9,9 @@ import { launchPanel, observePanel, savedPanel } from '../scripts/openpanel-brow
 
 const serverPath = fileURLToPath(new URL('../scripts/openpanel-mcp.mjs', import.meta.url))
 
-async function connect() {
+async function connect(args = [serverPath]) {
   const client = new Client({ name: 'openpanel-check', version: '1' })
-  await client.connect(new StdioClientTransport({ command: process.execPath, args: [serverPath] }))
+  await client.connect(new StdioClientTransport({ command: process.execPath, args }))
   async function call(tool, args = {}) {
     const response = await client.callTool({ name: 'openpanel_' + tool, arguments: args })
     if (response.isError) throw Error(tool + ': ' + response.content[0].text)
@@ -33,8 +33,8 @@ test('stdio rejects unknown controls, paths and unrequested file access', async 
 })
 
 // Independent input paths. Only the observations and the expected outcomes are shared.
-async function direct() {
-  const { browser, page } = await launchPanel()
+async function direct(open = launchPanel) {
+  const { browser, page } = await open()
   let chooser, download
   page.on('filechooser', value => { chooser = value })
   page.on('download', value => { download = value })
@@ -478,3 +478,56 @@ test('direct Chromium interaction and MCP stdio produce matching OpenPanel effec
     for (const { id, tool, effect } of actual) console.log('MATCH', JSON.stringify({ id, tool, effect }))
   }
 })
+
+for (const mode of ['retry', 'host', 'offline']) {
+  test('direct browser and stdio agree on ' + mode, async () => {
+    const { fixture } = await import('./panel-fixtures.mjs')
+    async function run(call) {
+      const observations = []
+      const button = name => call('activate', { role: 'button', name })
+      async function expectText(text, absent = false) {
+        const deadline = Date.now() + 8000
+        while ((await call('view')).tree.includes(text) === absent) {
+          assert.ok(Date.now() < deadline, mode + ' expected ' + (absent ? 'no ' : '') + text)
+          await delay(50)
+        }
+        observations.push([text, absent])
+      }
+      if (mode === 'offline') {
+        await call('edit', { name: 'Panel name', role: 'textbox', value: 'Temporary' })
+        await call('reload')
+        await expectText('Temporary', true)
+        await expectText('Build panel')
+        await call('activate', { role: 'combobox', name: 'CYTOMETER' })
+        await expectText('Cytek Aurora')
+      } else if (mode === 'retry') {
+        await call('select', { name: 'CYTOMETER', option: 'Cytek Aurora' })
+        await call('select', { name: 'DETECTOR CONFIGURATION', option: 'Aurora 5L: UV/V/B/YG/R' })
+        await button('Build panel')
+        await expectText('Try again')
+        await button('Try again')
+        await expectText('Open panel wizard')
+        await button('Open panel wizard')
+        await expectText('Retry loading reference data')
+        await button('Retry loading reference data')
+        await expectText('Retry loading reference data', true)
+        await call('select', { name: 'Marker 1 name', query: 'CD3', option: 'CD3' })
+        await expectText('CD3')
+      } else {
+        await expectText('Try again')
+        await button('Return to cockpit')
+        await expectText('Host received exit')
+        await call('reload')
+        await expectText('Open panel wizard')
+        await button('Close panel builder and return to cockpit')
+        await expectText('Host received exit')
+      }
+      return observations
+    }
+    const ui = await direct(() => fixture(mode))
+    const expected = await run(ui.call).finally(ui.close)
+    const { client, call } = await connect(['tests-js/fixture-server.mjs', mode])
+    const actual = await run(call).finally(() => client.close())
+    assert.deepEqual(actual, expected)
+  })
+}
