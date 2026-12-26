@@ -84,7 +84,20 @@ npx playwright install chromium
 npm run check
 ```
 
-Run `npm run test:performance` to rebuild and check build time, output size and the Chromium editor budget. The browser test opens 36 synthetic assignments, cycles through views, imports 35 assignments, undoes the import and measures heap, transfer and storage. Run `npx vitest run tests/enginePerformance.vitest.ts --maxWorkers=1` for the synthetic detector lookup and configuration checks. Timings depend on the machine.
+The full check measures the production build and runs the editor budget in the browser suite. Run `npm run test:performance` separately to rebuild and check build time, output size and the Chromium editor budget. The browser test opens 36 synthetic assignments, cycles through views, imports 35 assignments, undoes the import and measures heap, transfer and storage. Run `npx vitest run tests/enginePerformance.vitest.ts --maxWorkers=1` for the synthetic detector lookup and configuration checks. Timings depend on the machine.
+
+## Private MCP session
+
+Run `npm ci`, `npx playwright install chromium` and `npm run build` first. Point a local MCP client at `node` with the absolute path to `scripts/openpanel-mcp.mjs` as its argument, or run `npm run --silent mcp` here. Rebuild after changing the app.
+
+Each stdio connection starts a fresh Chromium session on first use. The browser reads the production build through intercepted requests. No port opens. The browser cannot see your existing library. Reload keeps session projects, and closing the client discards them. Export anything you need before disconnecting. Use a trusted client and synthetic data for testing. The client can read session contents and operate visible controls, including confirmation buttons.
+
+- Start with `openpanel_view`. Use the exact names and roles shown. Inspect the result after actions and check for alerts and dialogs. A successful click alone does not establish that an asynchronous operation succeeded.
+- Use `openpanel_select` for CYTOMETER and DETECTOR CONFIGURATION if present. Activate Build panel with `openpanel_activate` and role `button`. Use `openpanel_fluorophore` for a one-based row and `openpanel_edit` for a marker. Repeated control indices are zero-based.
+- Use `openpanel_project_menu` for context menus, `openpanel_details` for assignments or alternatives, `openpanel_resize` for separators, `openpanel_hover` for plot and help text, and `openpanel_key` for navigation and shortcuts. Check `openpanel_saved` for the committed project name and timestamp before `openpanel_reload`. Use `openpanel_dismiss` for dialog backdrops. The library brand link uses `openpanel_home`.
+- Open Import and activate the intended menu item. Once the view reports a pending chooser, send a basename and inline text to `openpanel_upload` or omit text to cancel. Activate an export and handle any confirmation separately before calling `openpanel_download`. Files are limited to 8 MiB and the client's message limits. PDF data is base64. Native file pickers, external browsing, host-only commands and service workers are outside the session.
+
+Run `npm run test:mcp` after building to compare direct Chromium interaction and MCP stdio on disposable projects.
 
 ## Browser support and deployment
 
