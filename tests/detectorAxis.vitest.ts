@@ -42,6 +42,8 @@ describe('detector axis helpers', () => {
     expect(detectorLaserKey('781CH1-A')).toBe('IR')
     expect(detectorLaserKey('DUV1-A')).toBe('DeepUV')
     expect(detectorLaserKey('UV1-A')).toBe('UV')
+    expect(detectorLaserKey('V4-A')).toBe('V')
+    expect(detectorLaserKey('YG10-A')).toBe('YG')
     expect(detectorLaserKey('V1-A')).toBe('V')
     expect(detectorLaserKey('B1-A')).toBe('B')
     expect(detectorLaserKey('YG1-A')).toBe('YG')

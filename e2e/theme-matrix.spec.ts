@@ -34,8 +34,11 @@ const combinations = [...new Map([
 
 async function choose(page: Page, label: 'Style' | 'Palette' | 'Appearance', option: string) {
   const dialog = page.getByRole('dialog', { name: 'Theme settings' })
-  await dialog.getByRole('combobox', { name: label }).click()
-  await page.getByRole('option', { name: option, exact: true }).click()
+  // Keyboard activation avoids two pointer stability waits per selection.
+  const trigger = dialog.getByRole('combobox', { name: label })
+  if ((await trigger.innerText()).trim() === option) return
+  await trigger.press('Enter')
+  await page.getByRole('option', { name: option, exact: true }).press('Enter')
 }
 
 test('qualifies the bounded OpenPanel theme matrix without geometry or state regressions', async ({ page }) => {
