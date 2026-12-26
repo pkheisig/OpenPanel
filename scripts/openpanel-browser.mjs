@@ -19,7 +19,7 @@ export async function launchPanel() {
   }
   await index(dist, base)
   assets.set(base, assets.get(base + 'index.html'))
-  const browser = await chromium.launch({ args: ['--renderer-process-limit=2', '--js-flags=--max-old-space-size=1024'] })
+  const browser = await chromium.launch({ handleSIGINT: false, handleSIGTERM: false, args: ['--renderer-process-limit=2', '--js-flags=--max-old-space-size=1024'] })
   try {
     const page = await openApp(browser, assets)
     return { browser, page }

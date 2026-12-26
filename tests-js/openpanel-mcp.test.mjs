@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 import { readFile } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
+import { expect } from '@playwright/test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { launchPanel, observePanel, savedPanel } from '../scripts/openpanel-browser.mjs'
@@ -42,7 +43,12 @@ async function direct(open = launchPanel) {
   const input = {
     saved: async () => ({ saved: await savedPanel(page) }),
     view: async () => ({ ...await observePanel(page), pendingImport: !!chooser, pendingDownload: !!download }),
-    activate: ({ role, name, index }) => button(name, role).nth(index ?? 0).click(),
+    activate: async ({ role, name, index }) => {
+      // Compare native keyboard activation with the MCP pointer path.
+      const target = button(name, role).nth(index ?? 0)
+      await expect(target).toBeEnabled()
+      await target.press('Enter')
+    },
     dismiss: ({ dialog }) => dialog === 'warning'
       ? page.locator('.omip-compatibility-backdrop').click({ position: { x: 20, y: 20 } })
       : page.mouse.click(8, 8),
@@ -531,3 +537,16 @@ for (const mode of ['retry', 'host', 'offline']) {
     assert.deepEqual(actual, expected)
   })
 }
+
+test('SIGTERM stops the MCP process with its input pipe still open', async t => {
+  const { spawn } = await import('node:child_process')
+  const { once } = await import('node:events')
+  const child = spawn(process.execPath, [serverPath], { stdio: ['pipe', 'pipe', 'inherit'] })
+  t.after(() => { if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL') })
+  child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }) + '\n')
+  await once(child.stdout, 'data', { signal: AbortSignal.timeout(10000) })
+  const exit = once(child, 'exit', { signal: AbortSignal.timeout(3000) })
+  child.kill('SIGTERM')
+  const [code, signal] = await exit
+  assert.deepEqual([code, signal], [0, null])
+})

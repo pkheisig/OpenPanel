@@ -198,13 +198,23 @@ tool('reload', 'Reload the private app session. Saved projects persist until the
   await page.locator('.panel-builder, .launch-screen, .panel-boot-error').first().waitFor()
 })
 
+let stopping = false
 async function shutdown() {
-  await queue
-  await browser?.close()
+  if (stopping) return
+  stopping = true
+  try {
+    await server.close()
+  } finally {
+    await queue
+    await browser?.close()
+    browser = page = chooser = download = undefined
+  }
 }
+
 export async function servePanel(open) {
   launch = open
   process.stdin.once('end', shutdown)
   process.once('SIGTERM', shutdown)
+  process.once('SIGINT', shutdown)
   await server.connect(new StdioServerTransport())
 }
