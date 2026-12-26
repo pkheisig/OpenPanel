@@ -22,7 +22,8 @@ function provenance(panel: PanelPayload) {
 
 function validLabel(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0 && value.length <= 256
-    && value.trim() === value && !/\p{Cc}|\p{Cs}|\uFFFD/u.test(value)
+    && value.trim() === value && !/[<>\p{Cc}\p{Cs}\uFFFD]/u.test(value)
+    && !['__proto__', 'prototype', 'constructor'].includes(value)
 }
 
 export function checkPanel(panel: PanelPayload, rows: Row[]) {
@@ -46,7 +47,13 @@ export function checkPanel(panel: PanelPayload, rows: Row[]) {
     ids.add(id)
     if (!validLabel(marker)) issues.push(marker ? `Invalid marker · ${fluor}` : `Missing marker · ${fluor}`)
     // Spectral outputs represent unmixed components. Peak detectors need not be unique.
-    const name = panel.measurement_mode === 'spectral' ? fluor : info.peak_detector
+    // The conventional dictionary qualifies reused labels with an internal
+    // instrument or configuration prefix (e.g. macsquant_analyzer10_B1).
+    const detector = panel.response_provenance?.class === 'synthetic_filter_proxy'
+      ? info.peak_detector.slice(info.peak_detector.lastIndexOf('_') + 1)
+      : info.peak_detector
+    const name = panel.measurement_mode === 'spectral' ? fluor : detector
+    if (![name, id, fluor].every(validLabel)) issues.push(`Invalid channel · ${fluor}`)
     const previous = assigned.get(name)
     if (previous && previous !== fluor) issues.push(`${name} shared by ${previous} and ${fluor}`)
     assigned.set(name, fluor)

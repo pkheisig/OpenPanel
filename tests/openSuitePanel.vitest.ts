@@ -1,5 +1,6 @@
 import { beforeAll, expect, test } from 'vitest'
 import { mockBundledData } from './helpers'
+import conventionalFixture from './fixtures/conventional.opensuite.json'
 import fixture from './fixtures/panel.opensuite.json'
 import { buildPanelPayload } from '../src/spectralEngine'
 import { checkPanel, exportSuitePanel, readSuitePanel } from '../src/openSuitePanel'
@@ -33,6 +34,9 @@ test('rejects invalid envelopes, assignments and resource violations', async () 
   ]) expect(() => read({ ...fixture, ...patch })).toThrow()
   expect(() => readSuitePanel('{"format":', panel)).toThrow('Invalid OpenSuite JSON')
   expect(() => readSuitePanel(JSON.stringify(fixture), { ...panel, configuration: '3l_v_b_r' })).toThrow('configuration')
+  for (const marker of ['CD3<low', 'high>', 'constructor', 'prototype', '__proto__']) {
+    expect(() => exportSuitePanel(panel, [{ ...rows[0], marker }, rows[1]])).toThrow('Invalid marker')
+  }
   expect(checkPanel({ ...panel, detectors: [] }, rows).issues[0]).toMatch(/no detector/)
   expect(checkPanel(panel, [rows[0], rows[0]]).issues).toContainEqual(expect.stringMatching(/Duplicate/))
 })
@@ -51,4 +55,13 @@ test('distinguishes conventional channel conflicts from shared spectral peaks', 
   expect(file.payload.channels[0].name).toBe(a.peak_detector)
   expect(file.provenance.response).toBe('synthetic_filter_proxy')
   readSuitePanel(JSON.stringify(file), single).validate(single)
+})
+
+test('uses instrument channel names for conventional OpenGate exchange', async () => {
+  const panel = await buildPanelPayload('macsquant', 'macsquant_analyzer10', ['FITC', 'APC'], true)
+  const handoff = readSuitePanel(JSON.stringify(conventionalFixture), panel)
+  handoff.validate(panel)
+  expect(exportSuitePanel(panel, handoff.rows)).toEqual(conventionalFixture)
+  expect(panel.peak_detectors).toEqual(['macsquant_analyzer10_B1', 'macsquant_analyzer10_R1'])
+  expect(conventionalFixture.payload.channels.map(c => c.name)).toEqual(['B1', 'R1'])
 })

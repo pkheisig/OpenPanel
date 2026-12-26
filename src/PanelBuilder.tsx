@@ -169,6 +169,10 @@ export function trimInitialPanel(
 ): { slots: string[]; markers: Record<number, string> } | null {
     const colorCount = new Set(slots.filter(Boolean).map(fluorophoreIdentity)).size;
     if (colorCount > maxPanelSize || slots.length <= maxPanelSize) return null;
+    // Older imports may have placed assignments beyond the instrument capacity.
+    // Preserve occupied slots and their wizard indices until explicitly removed.
+    if (slots.slice(maxPanelSize).some(Boolean)
+        || Object.entries(markers).some(([index, marker]) => Number(index) >= maxPanelSize && marker)) return null;
     const nextSlots = slots.slice(0, maxPanelSize);
     const nextMarkers = Object.fromEntries(
         Object.entries(markers)
@@ -511,8 +515,7 @@ const PanelBuilder = ({
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(initialError ?? '');
     const [persistenceError, setPersistenceError] = useState('');
-    const [dirty, setDirty] = useState(false);
-    const persistedProjectFingerprintRef = useRef<string | null>(null);
+    const [savedFingerprint, setSavedFingerprint] = useState<string | null>(null);
     const [exporting, setExporting] = useState(false);
     const [importing, setImporting] = useState(false);
     const [hoveredFluor, setHoveredFluor] = useState<string | null>(null);
@@ -621,17 +624,9 @@ const PanelBuilder = ({
             viaOpenGate,
         );
     }, [cytometer, configuration, projectTheme, slots, markers, tab, sidebarWidth, sidebarCollapsed, plotScale, wizardState, cytometerPanels, projectProvenance, viaOpenGate]);
-    const projectFingerprint = useMemo(() => JSON.stringify(projectState), [projectState]);
-
-    useEffect(() => {
-        if (!guiStateLoaded) return;
-        if (persistedProjectFingerprintRef.current === null) {
-            persistedProjectFingerprintRef.current = projectFingerprint;
-            setDirty(false);
-            return;
-        }
-        setDirty(persistedProjectFingerprintRef.current !== projectFingerprint);
-    }, [guiStateLoaded, projectFingerprint]);
+    const projectFingerprint = useMemo(() => JSON.stringify([panelName, projectState]), [panelName, projectState]);
+    const dirty = savedFingerprint !== null && savedFingerprint !== projectFingerprint;
+    if (guiStateLoaded && savedFingerprint === null) setSavedFingerprint(projectFingerprint);
 
     useEffect(() => {
         lifecycle.report({
@@ -654,8 +649,7 @@ const PanelBuilder = ({
                 } else {
                     await host.projects.saveActiveProject(state);
                 }
-                persistedProjectFingerprintRef.current = JSON.stringify(state);
-                setDirty(false);
+                setSavedFingerprint(JSON.stringify([panelName, state]));
                 setPersistenceError('');
             } catch (persistError) {
                 setPersistenceError(panelErrorMessage(persistError, 'Could not save this panel.'));
@@ -1304,7 +1298,7 @@ const PanelBuilder = ({
             if (!nextPayload) return;
             handoff?.validate(nextPayload);
             const nextSlots = [...nextFluorophores];
-            while (nextSlots.length < emptySlots) nextSlots.push('');
+            while (nextSlots.length < Math.min(emptySlots, nextPayload.max_panel_size)) nextSlots.push('');
             const nextMarkers: Record<number, string> = {};
             imported.rows.forEach((row, index) => {
                 if (row.marker) nextMarkers[index] = row.marker;

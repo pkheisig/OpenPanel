@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react'
+import { createOpenPanelLifecycleReporter, OpenPanelHostProvider } from '../src/module/hostServices'
+import { createDefaultOpenPanelHostServices } from '../src/standalone/standaloneHost'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ProjectState } from '../src/projectStore'
@@ -934,10 +936,31 @@ describe('PanelBuilder', () => {
     appendPanelSlot(null, [], capacityError, appended)
     expect(appended).toHaveBeenNthCalledWith(1, ['A', ''])
     expect(appended).toHaveBeenNthCalledWith(2, [''])
-    expect(trimInitialPanel(['A', '', 'B'], { 0: 'CD3', 2: 'CD4' }, 2)).toEqual({
+    expect(trimInitialPanel(['A', '', 'B'], { 0: 'CD3', 2: 'CD4' }, 2)).toBeNull()
+    expect(trimInitialPanel(['A', '', ''], { 0: 'CD3' }, 2)).toEqual({
       slots: ['A', ''], markers: { 0: 'CD3' },
     })
     expect(trimInitialPanel(['A', 'B'], {}, 1)).toBeNull()
     expect(trimInitialPanel(['A'], {}, 2)).toBeNull()
   })
+})
+
+test('an earlier save cannot clear the embedded close guard for a newer edit', async () => {
+  const lifecycle = createOpenPanelLifecycleReporter({ mode: 'embedded' })
+  const services = createDefaultOpenPanelHostServices()
+  let finish!: () => void
+  const deferred = new Promise<void>(resolve => { finish = resolve })
+  mocks.saveActiveProject.mockImplementationOnce(() => deferred)
+  render(
+    <OpenPanelHostProvider services={services} lifecycle={lifecycle}>
+      <PanelBuilder embedded initialProject={project} />
+    </OpenPanelHostProvider>,
+  )
+  fireEvent.click(await screen.findByText('Mock marker'))
+  await waitFor(() => expect(lifecycle.getState().persistenceInFlight).toBe(true))
+  fireEvent.click(screen.getByText('Mock unique marker'))
+  finish()
+  await waitFor(() => expect(lifecycle.getState().persistenceInFlight).toBe(false))
+  expect(lifecycle.getState().dirty).toBe(true)
+  await waitFor(() => expect(lifecycle.getState().dirty).toBe(false))
 })

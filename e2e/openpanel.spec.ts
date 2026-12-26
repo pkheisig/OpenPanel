@@ -1890,3 +1890,18 @@ test('conventional detector conflicts block the handoff and identify both assign
   await page.keyboard.press('Control+z')
   await expect(page.locator('.panel-sidebar-color-count')).toHaveText('(0 colors)')
 })
+
+test('small instruments retain the last editable assignment after import and reopen', async ({ page }) => {
+  await page.goto(APP_PATH)
+  await openEmptyPanel(page, 'BD Accuri C6 Plus', 'BD Accuri C6 Plus: standard 3-blue/1-red')
+  await page.locator('input[accept^=".csv"]').setInputFiles({
+    name: 'small.csv', mimeType: 'text/csv', buffer: Buffer.from('Marker,Fluorophore\nA,FITC'),
+  })
+  await expect(page.getByLabel('Marker for FITC')).toHaveValue('A')
+  await expect(page.getByPlaceholder('Select fluorophore')).toHaveCount(4)
+  await selectFluorophore(page, 3, 'APC')
+  await page.getByLabel('Marker for APC').fill('Last')
+  await page.getByRole('button', { name: 'Open panel library' }).click()
+  await page.getByRole('button', { name: 'Open Panel 1' }).click()
+  await expect(page.getByLabel('Marker for APC')).toHaveValue('Last')
+})
