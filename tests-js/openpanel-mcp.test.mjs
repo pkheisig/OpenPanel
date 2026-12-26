@@ -46,6 +46,14 @@ async function direct() {
     dismiss: ({ dialog }) => dialog === 'warning'
       ? page.locator('.omip-compatibility-backdrop').click({ position: { x: 20, y: 20 } })
       : page.mouse.click(8, 8),
+    reference: async ({ name }) => {
+      const link = button(name, 'link')
+      const destination = await link.getAttribute('href')
+      const opened = page.waitForEvent('popup')
+      await link.click()
+      await (await opened).close()
+      return { destination }
+    },
     home: () => button('OpenPanel home', 'link').click(),
     edit: ({ role, name, value }) => button(name, role).fill(value),
     key: ({ key }) => page.keyboard.press(key),
@@ -282,6 +290,17 @@ async function exercise(call) {
   await call('project_menu', { project: 'Saved' })
   await menu('Duplicate')
   await see('library.duplicate', 'activate', tree('Open Saved copy'))
+  await click('Order projects', 'combobox')
+  await key('End')
+  await see('select.end', 'key', s => s.focus === 'Name A–Z' && s.focus)
+  await key('Home')
+  await see('select.home', 'key', s => s.focus === 'Newest created' && s.focus)
+  await key('ArrowDown')
+  await see('select.next', 'key', s => s.focus === 'Oldest created' && s.focus)
+  await key('ArrowUp')
+  await see('select.previous', 'key', s => s.focus === 'Newest created' && s.focus)
+  await key('Enter')
+  await see('select.accept', 'key', absent('option "Oldest created"'))
   await select('library.order', 'Order projects', 'Name A–Z')
   await call('project_menu', { project: 'Saved copy' })
   await menu('Archive')
@@ -301,6 +320,7 @@ async function exercise(call) {
   await call('project_menu', { project: 'Saved copy' })
   await menu('Delete')
   await act('library.delete', 'Delete project', absent('Open Saved copy'))
+  await act('library.fold', 'Archived 0', s => s.tree.includes('Archived 0') && !s.tree.includes('Archived 0" [expanded]') && 'collapsed')
   await act('library.reopen', 'Open Saved', field('Marker for APC', 'Marker B'))
   await key('Escape')
   await see('shortcut.exit', 'key', tree('Build panel'))
@@ -345,9 +365,17 @@ async function exercise(call) {
   await click('Open panel library')
   await config()
   await click('Use OMIP')
+  const reference = async (id, name, url) => {
+    const { destination } = await call('reference', { name })
+    assert.equal(destination, url)
+    results.push({ id: 'omip.' + id, tool: 'reference', effect: destination })
+  }
+  await reference('database', 'Browse database', 'https://isac-net.org/omip-and-flow-repository-database/')
   await edit('Search OMIP Library', 'OMIP-097', 'searchbox')
   await see('omip.search', 'edit', tree('1 of 113 panels'))
   await act('omip.preview', 'Preview OMIP-097', dialog('OMIP-097'))
+  await reference('paper', 'View paper', 'https://pubmed.ncbi.nlm.nih.gov/37786346/')
+  await reference('table', 'View marker table', 'https://app.fluorofinder.com/omips/130')
   await act('omip.back', 'Back to OMIP Library', dialog('OMIP Library'))
   await click('Preview OMIP-097')
   await act('omip.apply', 'Create panel from OMIP', dialog('Warning'))
@@ -376,6 +404,10 @@ async function exercise(call) {
   await see('wizard.size', 'edit', size(3))
   await act('wizard.increase', 'Increase panel size', size(4))
   await act('wizard.decrease', 'Decrease panel size', size(3))
+  await click('Marker 1 name', 'combobox')
+  await edit('Search or enter marker', 'Audit Marker', 'searchbox')
+  await click('Use “Audit Marker”', 'option')
+  await see('wizard.custom', 'activate', s => s.selections.find(([label,value]) => label === 'Marker 1 name' && value === 'Audit Marker'))
   for (const [i, marker] of ['CD3','CD4','CD8'].entries()) {
     await select('wizard.marker', 'Marker ' + (i + 1) + ' name', marker, marker)
   }

@@ -174,6 +174,22 @@ tool('dismiss', 'Click the backdrop of an open project, clear, PDF, OMIP or comp
   await backdrop.click({ position })
 })
 
+tool('reference', 'Follow a bundled OMIP link as far as the browser handoff. Return its destination without contacting the external site.', {
+  name: z.enum(['Browse database', 'View paper', 'View marker table']),
+}, async ({ name }) => {
+  const link = control('link', name)
+  const url = await link.getAttribute('href')
+  if (!url?.startsWith('https://')) throw Error('Missing reference')
+  // The context blocks all external requests, including new tabs.
+  const [request, popup] = await Promise.all([
+    page.context().waitForEvent('request', { predicate: r => r.isNavigationRequest() && r.url() === url, timeout: 4000 }),
+    page.waitForEvent('popup'),
+    link.click(),
+  ])
+  await popup.close()
+  return { destination: request.url() }
+})
+
 tool('home', 'Follow the library brand link to OpenPanel home.', {}, () => control('link', 'OpenPanel home').click())
 
 tool('reload', 'Reload the private app session. Saved projects persist until the stdio process exits.', {}, async () => {
