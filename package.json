@@ -20,9 +20,11 @@
     "test:module": "node --test tests-js/module-release.test.mjs",
     "test:coverage": "vitest run --config vitest.config.ts --coverage",
     "test:e2e": "playwright test",
-    "check": "npm run lint && npm test && npm run build && npm run build:module && npm run test:module && npm run test:e2e",
+    "check": "npm run lint && npm test && node scripts/check-panel-performance.mjs --build-only && npm run build:module && npm run test:module && npm run test:e2e && npm run test:mcp",
     "preview": "vite preview",
-    "test:performance": "node scripts/check-panel-performance.mjs"
+    "test:performance": "node scripts/check-panel-performance.mjs",
+    "mcp": "node scripts/openpanel-mcp.mjs",
+    "test:mcp": "node --test tests-js/openpanel-mcp.test.mjs"
   },
   "dependencies": {
     "idb": "^8.0.3",
@@ -34,6 +36,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@playwright/test": "^1.62.0",
     "@tailwindcss/vite": "^4.3.3",
     "@testing-library/dom": "^10.4.1",
@@ -55,6 +58,7 @@
     "typescript-eslint": "^8.65.0",
     "vite": "^7.2.4",
     "vite-plugin-pwa": "^1.3.0",
-    "vitest": "^4.1.10"
+    "vitest": "^4.1.10",
+    "zod": "^4.6.7"
   }
 }

@@ -10,4 +10,7 @@ const files = readdirSync('dist', { recursive: true }).map(name => statSync(join
 const bytes = files.reduce((total, file) => total + (file.isFile() ? file.size : 0), 0)
 console.log('BUILD_BUDGET', { buildMs, bytes })
 if (buildMs > 60_000 || bytes > 5 * 1024 ** 2) throw new Error('Build exceeded the local performance budget')
-execFileSync('npx', ['playwright', 'test', 'performance-audit', '--workers=1'], { stdio: 'inherit' })
+// The full check already includes this audit in its Chromium run.
+if (!process.argv.includes('--build-only')) {
+  execFileSync('npx', ['playwright', 'test', 'performance-audit', '--workers=1'], { stdio: 'inherit' })
+}

@@ -1,0 +1,171 @@
+id,surface,tool,uiVerified,mcpVerified,matched,evidence
+library.home,library,openpanel_home,True,True,True,Paired Chromium and stdio check library.home observed form reset
+theme.open,theme,openpanel_activate,True,True,True,Paired Chromium and stdio check theme.open observed Theme settings
+theme.style,theme,openpanel_select,True,True,True,"Paired Chromium and stdio check theme.style observed ['Style', 'Bauhaus']"
+theme.palette,theme,openpanel_select,True,True,True,"Paired Chromium and stdio check theme.palette observed ['Palette', 'Rose']"
+theme.dark,theme,openpanel_select,True,True,True,"Paired Chromium and stdio check theme.dark observed ['Appearance', 'Dark']"
+theme.system,theme,openpanel_select,True,True,True,"Paired Chromium and stdio check theme.system observed ['Appearance', 'System']"
+theme.light,theme,openpanel_select,True,True,True,"Paired Chromium and stdio check theme.light observed ['Appearance', 'Light']"
+theme.close,theme,openpanel_activate,True,True,True,Paired Chromium and stdio check theme.close observed closed
+library.name,library,openpanel_edit,True,True,True,"Paired Chromium and stdio check library.name observed ['Panel name', 'Audit']"
+library.instrument,library,openpanel_select,True,True,True,"Paired Chromium and stdio check library.instrument observed ['CYTOMETER', 'Cytek Aurora']"
+library.configuration,library,openpanel_select,True,True,True,"Paired Chromium and stdio check library.configuration observed ['DETECTOR CONFIGURATION', 'Aurora 5L: UV/V/B/YG/R']"
+library.build,library,openpanel_activate,True,True,True,Paired Chromium and stdio check library.build observed Open panel wizard
+editor.rename,editor,openpanel_edit,True,True,True,"Paired Chromium and stdio check editor.rename observed ['Panel name', 'Example']"
+editor.accept-first,editor,openpanel_fluorophore,True,True,True,Paired Chromium and stdio check editor.accept-first observed Marker for Alexa Fluor 488
+editor.highlight,editor,openpanel_hover,True,True,True,Paired Chromium and stdio check editor.highlight observed Alexa Fluor 488
+editor.spectrum-tooltip,editor,openpanel_hover,True,True,True,Paired Chromium and stdio check editor.spectrum-tooltip observed Alexa Fluor 488
+editor.issues,editor,openpanel_details,True,True,True,Paired Chromium and stdio check editor.issues observed Missing marker
+editor.marker,editor,openpanel_edit,True,True,True,"Paired Chromium and stdio check editor.marker observed ['Marker for Alexa Fluor 488', 'Marker A']"
+editor.collapse-assignments,editor,openpanel_details,True,True,True,Paired Chromium and stdio check editor.collapse-assignments observed closed
+editor.assignments,editor,openpanel_details,True,True,True,Paired Chromium and stdio check editor.assignments observed Marker A · Alexa Fluor 488
+editor.search,editor,openpanel_fluorophore,True,True,True,"Paired Chromium and stdio check editor.search observed button ""APC"""
+editor.choose,editor,openpanel_activate,True,True,True,Paired Chromium and stdio check editor.choose observed Marker for APC
+editor.collapse,editor,openpanel_activate,True,True,True,Paired Chromium and stdio check editor.collapse observed Show fluorophore sidebar
+editor.expand,editor,openpanel_activate,True,True,True,Paired Chromium and stdio check editor.expand observed Hide fluorophore sidebar
+editor.remove-row,editor,openpanel_activate,True,True,True,Paired Chromium and stdio check editor.remove-row observed 17
+editor.add-row,editor,openpanel_activate,True,True,True,Paired Chromium and stdio check editor.add-row observed 18
+editor.sidebar-drag,editor,openpanel_resize,True,True,True,Both separator values increased
+editor.sidebar-key,editor,openpanel_resize,True,True,True,Both separator values decreased
+editor.left-drag,editor,openpanel_resize,True,True,True,Both separator values decreased
+editor.left-key,editor,openpanel_resize,True,True,True,Both separator values decreased
+editor.right-drag,editor,openpanel_resize,True,True,True,Both separator values decreased
+editor.right-key,editor,openpanel_resize,True,True,True,Both separator values decreased
+editor.increase,editor,openpanel_activate,True,True,True,Paired Chromium and stdio check editor.increase observed Increase
+editor.decrease,editor,openpanel_activate,True,True,True,Paired Chromium and stdio check editor.decrease observed Decrease
+views.SIMILARITY,views,openpanel_activate,True,True,True,Paired Chromium and stdio check views.SIMILARITY observed SIMILARITY
+views.Hotspot,views,openpanel_activate,True,True,True,Paired Chromium and stdio check views.Hotspot observed Hotspot
+views.Similarity,views,openpanel_activate,True,True,True,Paired Chromium and stdio check views.Similarity observed Similarity
+views.SPECTRA,views,openpanel_activate,True,True,True,Paired Chromium and stdio check views.SPECTRA observed SPECTRA
+views.PANEL,views,openpanel_activate,True,True,True,Paired Chromium and stdio check views.PANEL observed PANEL
+editor.clear-dialog,editor,openpanel_activate,True,True,True,Paired Chromium and stdio check editor.clear-dialog observed Clear the panel?
+editor.backdrop,editor,openpanel_dismiss,True,True,True,Paired Chromium and stdio check editor.backdrop observed Marker for APC
+editor.cancel-clear,editor,openpanel_activate,True,True,True,Paired Chromium and stdio check editor.cancel-clear observed Marker for APC
+editor.clear,editor,openpanel_activate,True,True,True,Paired Chromium and stdio check editor.clear observed (0 colors)
+editor.undo,editor,openpanel_activate,True,True,True,Paired Chromium and stdio check editor.undo observed (2 colors)
+editor.redo,editor,openpanel_activate,True,True,True,Paired Chromium and stdio check editor.redo observed (0 colors)
+shortcut.Control+z,shortcut,openpanel_key,True,True,True,Paired Chromium and stdio check shortcut.Control+z observed (2 colors)
+shortcut.Control+Shift+z,shortcut,openpanel_key,True,True,True,Paired Chromium and stdio check shortcut.Control+Shift+z observed (0 colors)
+shortcut.save,shortcut,openpanel_key + openpanel_saved + openpanel_reload,True,True,True,"Paired Chromium and stdio check shortcut.save observed ['Panel name', 'Saved by shortcut']"
+editor.reopen,editor,openpanel_reload,True,True,True,"Paired Chromium and stdio check editor.reopen observed ['Marker for APC', 'Marker B']"
+files.export-menu,files,openpanel_activate,True,True,True,Paired Chromium and stdio check files.export-menu observed Export panel CSV
+files.csv-out,files,openpanel_activate + openpanel_download,True,True,True,"Paired Chromium and stdio check files.csv-out observed /""Marker B"",""APC""/"
+files.project-out,files,openpanel_activate + openpanel_download,True,True,True,Paired Chromium and stdio check files.project-out observed /Marker B/
+files.exchange-out,files,openpanel_activate + openpanel_download,True,True,True,Paired Chromium and stdio check files.exchange-out observed /Marker B/
+shortcut.export,shortcut,openpanel_key + openpanel_download,True,True,True,Paired Chromium and stdio check shortcut.export observed /Marker B/
+files.pdf-dialog,files,openpanel_activate,True,True,True,Paired Chromium and stdio check files.pdf-dialog observed Generate PDF report for panel?
+files.backdrop,files,openpanel_dismiss,True,True,True,Paired Chromium and stdio check files.backdrop observed closed
+files.pdf-cancel,files,openpanel_activate,True,True,True,Paired Chromium and stdio check files.pdf-cancel observed closed
+files.pdf,files,openpanel_activate + openpanel_download,True,True,True,Paired Chromium and stdio check files.pdf observed /^JVBER/
+files.import-menu,files,openpanel_activate,True,True,True,Paired Chromium and stdio check files.import-menu observed Import panel CSV
+files.dismiss-menu,files,openpanel_key,True,True,True,Paired Chromium and stdio check files.dismiss-menu observed closed Import panel CSV
+files.csv-chooser,files,openpanel_activate,True,True,True,Paired Chromium and stdio check files.csv-chooser observed file chooser
+files.csv-in,files,openpanel_upload,True,True,True,"Paired Chromium and stdio check files.csv-in observed ['Marker for APC', 'Marker C']"
+files.exchange-chooser,files,openpanel_activate,True,True,True,Paired Chromium and stdio check files.exchange-chooser observed file chooser
+files.exchange-in,files,openpanel_upload,True,True,True,"Paired Chromium and stdio check files.exchange-in observed ['Marker for APC', 'Marker B']"
+files.project-chooser,files,openpanel_activate,True,True,True,Paired Chromium and stdio check files.project-chooser observed file chooser
+files.project-in,files,openpanel_upload,True,True,True,"Paired Chromium and stdio check files.project-in observed ['Marker for APC', 'Marker B']"
+files.shortcut-project-chooser,files,openpanel_key,True,True,True,Paired Chromium and stdio check files.shortcut-project-chooser observed file chooser
+files.shortcut-exchange-chooser,files,openpanel_key,True,True,True,Paired Chromium and stdio check files.shortcut-exchange-chooser observed file chooser
+editor.theme,editor,openpanel_activate,True,True,True,Paired Chromium and stdio check editor.theme observed Theme settings
+editor.dark,editor,openpanel_select,True,True,True,"Paired Chromium and stdio check editor.dark observed ['Appearance', 'Dark']"
+editor.library,editor,openpanel_activate,True,True,True,Paired Chromium and stdio check editor.library observed Build panel
+theme.escape,theme,openpanel_key,True,True,True,Paired Chromium and stdio check theme.escape observed dark
+library.actions,library,openpanel_activate,True,True,True,"Paired Chromium and stdio check library.actions observed menuitem ""Rename"""
+library.menu-escape,library,openpanel_key,True,True,True,"Paired Chromium and stdio check library.menu-escape observed closed menuitem ""Rename"""
+library.rename-cancel,library,openpanel_activate,True,True,True,Paired Chromium and stdio check library.rename-cancel observed Open Example
+library.rename-dialog,library,openpanel_activate,True,True,True,Paired Chromium and stdio check library.rename-dialog observed Rename project
+library.rename,library,openpanel_edit + openpanel_activate,True,True,True,Paired Chromium and stdio check library.rename observed Open Saved
+library.context,library,openpanel_project_menu,True,True,True,"Paired Chromium and stdio check library.context observed menuitem ""Export project"""
+library.export,library,openpanel_activate + openpanel_download,True,True,True,Paired Chromium and stdio check library.export observed /Marker B/
+library.duplicate,library,openpanel_activate,True,True,True,Paired Chromium and stdio check library.duplicate observed Open Saved copy
+select.escape,select,openpanel_key,True,True,True,"Paired Chromium and stdio check select.escape observed closed option ""Oldest created"""
+select.end,select,openpanel_key,True,True,True,Paired Chromium and stdio check select.end observed Name A–Z
+select.home,select,openpanel_key,True,True,True,Paired Chromium and stdio check select.home observed Newest created
+select.next,select,openpanel_key,True,True,True,Paired Chromium and stdio check select.next observed Oldest created
+select.previous,select,openpanel_key,True,True,True,Paired Chromium and stdio check select.previous observed Newest created
+select.accept,select,openpanel_key,True,True,True,"Paired Chromium and stdio check select.accept observed closed option ""Oldest created"""
+library.order,library,openpanel_select,True,True,True,"Paired Chromium and stdio check library.order observed ['Order projects', 'Name A–Z']"
+library.archive,library,openpanel_activate,True,True,True,Paired Chromium and stdio check library.archive observed Archived 1
+library.disclose,library,openpanel_activate,True,True,True,Paired Chromium and stdio check library.disclose observed Open Saved copy
+library.restore,library,openpanel_activate,True,True,True,Paired Chromium and stdio check library.restore observed Archived 0
+library.delete-dialog,library,openpanel_activate,True,True,True,Paired Chromium and stdio check library.delete-dialog observed Delete Saved copy?
+library.backdrop,library,openpanel_dismiss,True,True,True,Paired Chromium and stdio check library.backdrop observed Open Saved copy
+library.cancel-delete,library,openpanel_activate,True,True,True,Paired Chromium and stdio check library.cancel-delete observed Open Saved copy
+library.delete,library,openpanel_activate,True,True,True,Paired Chromium and stdio check library.delete observed closed Open Saved copy
+library.fold,library,openpanel_activate,True,True,True,Paired Chromium and stdio check library.fold observed collapsed
+library.reopen,library,openpanel_activate,True,True,True,"Paired Chromium and stdio check library.reopen observed ['Marker for APC', 'Marker B']"
+shortcut.exit,shortcut,openpanel_key,True,True,True,Paired Chromium and stdio check shortcut.exit observed Build panel
+library.import-dialog,library,openpanel_activate,True,True,True,Paired Chromium and stdio check library.import-dialog observed file chooser
+files.cancel-import,files,openpanel_upload,True,True,True,Paired Chromium and stdio check files.cancel-import observed Build panel
+library.import,library,openpanel_upload,True,True,True,"Paired Chromium and stdio check library.import observed ['Panel name', 'Imported']"
+library.title,library,openpanel_activate,True,True,True,"Paired Chromium and stdio check library.title observed ['Panel name', 'Saved']"
+library.build-configuration-free,library,openpanel_activate,True,True,True,Paired Chromium and stdio check library.build-configuration-free observed Open panel wizard
+views.peaks,views,openpanel_activate,True,True,True,Paired Chromium and stdio check views.peaks observed PEAKS
+omip.open,omip,openpanel_activate,True,True,True,Paired Chromium and stdio check omip.open observed OMIP Library
+omip.backdrop,omip,openpanel_dismiss,True,True,True,Paired Chromium and stdio check omip.backdrop observed closed
+omip.close,omip,openpanel_activate,True,True,True,Paired Chromium and stdio check omip.close observed closed
+omip.Species,omip,openpanel_select,True,True,True,"Paired Chromium and stdio check omip.Species observed ['Species', 'Human']"
+omip.clear,omip,openpanel_activate,True,True,True,Paired Chromium and stdio check omip.clear observed 113 of 113 panels
+omip.Method,omip,openpanel_select,True,True,True,"Paired Chromium and stdio check omip.Method observed ['Method', 'Conventional']"
+omip.Cell type,omip,openpanel_select,True,True,True,"Paired Chromium and stdio check omip.Cell type observed ['Cell type', 'Platelets']"
+omip.Availability,omip,openpanel_select,True,True,True,"Paired Chromium and stdio check omip.Availability observed ['Availability', 'Editable templates']"
+omip.Year,omip,openpanel_select,True,True,True,"Paired Chromium and stdio check omip.Year observed ['Year', '2025']"
+omip.layer-escape,omip,openpanel_key,True,True,True,Paired Chromium and stdio check omip.layer-escape observed OMIP-120
+omip.preview-escape,omip,openpanel_key,True,True,True,Paired Chromium and stdio check omip.preview-escape observed closed
+omip.recommended,omip,openpanel_activate,True,True,True,"Paired Chromium and stdio check omip.recommended observed ['Panel name', 'OMIP-120']"
+omip.database,omip,openpanel_reference,True,True,True,Both interactions handed off https://isac-net.org/omip-and-flow-repository-database/ with network access blocked
+omip.search,omip,openpanel_edit,True,True,True,Paired Chromium and stdio check omip.search observed 1 of 113 panels
+omip.preview,omip,openpanel_activate,True,True,True,Paired Chromium and stdio check omip.preview observed OMIP-097
+omip.paper,omip,openpanel_reference,True,True,True,Both interactions handed off https://pubmed.ncbi.nlm.nih.gov/37786346/ with network access blocked
+omip.table,omip,openpanel_reference,True,True,True,Both interactions handed off https://app.fluorofinder.com/omips/130 with network access blocked
+omip.back,omip,openpanel_activate,True,True,True,Paired Chromium and stdio check omip.back observed OMIP Library
+omip.apply,omip,openpanel_activate,True,True,True,Paired Chromium and stdio check omip.apply observed Warning
+omip.warning-backdrop,omip,openpanel_dismiss,True,True,True,Paired Chromium and stdio check omip.warning-backdrop observed OMIP-097
+omip.cancel,omip,openpanel_activate,True,True,True,Paired Chromium and stdio check omip.cancel observed OMIP-097
+omip.current,omip,openpanel_activate,True,True,True,Paired Chromium and stdio check omip.current observed (16 colors)
+wizard.open,wizard,openpanel_activate,True,True,True,Paired Chromium and stdio check wizard.open observed Panel wizard
+wizard.co-expression,wizard,openpanel_activate,True,True,True,Paired Chromium and stdio check wizard.co-expression observed Auto-fill
+wizard.recommendations,wizard,openpanel_activate,True,True,True,Paired Chromium and stdio check wizard.recommendations observed Calculate recommendations
+wizard.blocked-help,wizard,openpanel_hover,True,True,True,"Paired Chromium and stdio check wizard.blocked-help observed This setup already matches the project. Change the panel size, marker, color, antigen density, or co-expression to calculate new recommendations."
+wizard.setup,wizard,openpanel_activate,True,True,True,Paired Chromium and stdio check wizard.setup observed Marker 1 name
+wizard.clear-dialog,wizard,openpanel_activate,True,True,True,Paired Chromium and stdio check wizard.clear-dialog observed Clear the panel?
+wizard.cancel-clear,wizard,openpanel_activate,True,True,True,Paired Chromium and stdio check wizard.cancel-clear observed (16 colors)
+wizard.escape-clear,wizard,openpanel_key,True,True,True,Paired Chromium and stdio check wizard.escape-clear observed Panel wizard
+wizard.escape,wizard,openpanel_key,True,True,True,Paired Chromium and stdio check wizard.escape observed (16 colors)
+wizard.clear,wizard,openpanel_activate,True,True,True,Paired Chromium and stdio check wizard.clear observed (0 colors)
+wizard.size,wizard,openpanel_edit,True,True,True,"Paired Chromium and stdio check wizard.size observed ['Panel size', '3']"
+wizard.increase,wizard,openpanel_activate,True,True,True,"Paired Chromium and stdio check wizard.increase observed ['Panel size', '4']"
+wizard.decrease,wizard,openpanel_activate,True,True,True,"Paired Chromium and stdio check wizard.decrease observed ['Panel size', '3']"
+wizard.custom,wizard,openpanel_activate,True,True,True,"Paired Chromium and stdio check wizard.custom observed ['Marker 1 name', 'Audit Marker']"
+wizard.marker,wizard,openpanel_select,True,True,True,"Paired Chromium and stdio check wizard.marker observed ['Marker 3 name', 'CD8']"
+wizard.density,wizard,openpanel_select,True,True,True,"Paired Chromium and stdio check wizard.density observed ['Antigen density for marker 1', 'High']"
+wizard.color,wizard,openpanel_select,True,True,True,"Paired Chromium and stdio check wizard.color observed ['Color for marker 1', 'FITC']"
+wizard.cell,wizard,openpanel_activate,True,True,True,Paired Chromium and stdio check wizard.cell observed CD3 and CD4 co-expression: High
+wizard.auto-fill,wizard,openpanel_activate,True,True,True,Paired Chromium and stdio check wizard.auto-fill observed Auto-fill co-expression
+wizard.close-context,wizard,openpanel_activate,True,True,True,Paired Chromium and stdio check wizard.close-context observed closed
+wizard.Species,wizard,openpanel_select,True,True,True,"Paired Chromium and stdio check wizard.Species observed ['Species', 'Mouse']"
+wizard.Tissue,wizard,openpanel_select,True,True,True,"Paired Chromium and stdio check wizard.Tissue observed ['Tissue', 'Spleen']"
+wizard.Population,wizard,openpanel_select,True,True,True,"Paired Chromium and stdio check wizard.Population observed ['Population', 'T cells']"
+wizard.Condition,wizard,openpanel_select,True,True,True,"Paired Chromium and stdio check wizard.Condition observed ['Condition', 'Inflammatory']"
+wizard.fill,wizard,openpanel_activate,True,True,True,Paired Chromium and stdio check wizard.fill observed co-expression:
+wizard.calculate,wizard,openpanel_activate,True,True,True,Paired Chromium and stdio check wizard.calculate observed Apply 3-color panel
+wizard.best-fit,wizard,openpanel_activate,True,True,True,Paired Chromium and stdio check wizard.best-fit observed best fit
+wizard.recommended,wizard,openpanel_activate,True,True,True,Paired Chromium and stdio check wizard.recommended observed recommended
+wizard.sort,wizard,openpanel_select,True,True,True,"Paired Chromium and stdio check wizard.sort observed ['Sort ranked colors', 'Availability']"
+wizard.alternatives,wizard,openpanel_details,True,True,True,Paired Chromium and stdio check wizard.alternatives observed expanded
+wizard.About panel wizard calculations,wizard,openpanel_hover,True,True,True,"Paired Chromium and stdio check wizard.About panel wizard calculations observed Marker-to-color assignments use antigen density, fluorophore brightness, co-expression, spectral overlap, and availability."
+wizard.How recommendation score is calculated,wizard,openpanel_hover,True,True,True,"Paired Chromium and stdio check wizard.How recommendation score is calculated observed After complexity guardrails, availability is weighted most strongly. Spectral fit and any available brightness match refine the score."
+wizard.How alternative score is calculated,wizard,openpanel_hover,True,True,True,"Paired Chromium and stdio check wizard.How alternative score is calculated observed After complexity guardrails, availability is weighted most strongly. Spectral fit and any available brightness match refine the score."
+wizard.recalculate,wizard,openpanel_activate,True,True,True,Paired Chromium and stdio check wizard.recalculate observed Apply 3-color panel
+wizard.close,wizard,openpanel_activate,True,True,True,Paired Chromium and stdio check wizard.close observed closed
+wizard.apply,wizard,openpanel_activate,True,True,True,Paired Chromium and stdio check wizard.apply observed (3 colors)
+editor.escape-theme,editor,openpanel_key,True,True,True,Supplemental paired test: open editor theme settings and press Escape. Both paths showed Build panel in the library.
+editor.native-text-undo,editor,openpanel_key,True,True,True,"Supplemental paired test: edit panel name to Alpha then Beta, undo in the input. Both paths restored Alpha."
+editor.retry-start,editor,openpanel_activate,True,True,True,One-shot 503 on Aurora spectra. Try again restored the editor and wizard trigger via direct input and stdio.
+wizard.retry-references,wizard,openpanel_activate,True,True,True,One-shot brightness reference 503. Retry removed the error and allowed matching marker selection in both runs.
+host.return-to-cockpit,host,openpanel_activate,True,True,True,"Packaged embedded app, host allows close. Both paths unmounted and reported Host received exit."
+host.return-after-failure,host,openpanel_activate,True,True,True,After a 503 during boot the packaged module returned to the disposable host through its exit callback.
+platform.offline-reopen,platform,openpanel_reload,True,True,True,Both paths reloaded with a controlling service worker after shutdown of the loopback test origin and Chromium network disabled. Instrument choices opened.
+platform.native-open,platform,,False,False,False,Native browser picker would access an OS library. Tested equivalent in-memory uploads only.
+platform.native-save,platform,,False,False,False,Native browser picker would write to disk. Tested download fallback only.

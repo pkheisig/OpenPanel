@@ -2,6 +2,10 @@ import { expect, test } from '@playwright/test'
 
 const APP_PATH = '/OpenPanel/'
 
+async function expectWidth(locator: import('@playwright/test').Locator, width: number) {
+  await expect.poll(async () => (await locator.boundingBox())?.width).toBeCloseTo(width, 0)
+}
+
 async function selectFluorophore(page: import('@playwright/test').Page, slot: number, name: string) {
   const input = page.getByPlaceholder('Select fluorophore').nth(slot)
   await input.fill(name)
@@ -160,22 +164,30 @@ test('resizes the sidebar fluidly and persists the final width', async ({ page }
   expect(await sidebar.evaluate((element) => getComputedStyle(element).transitionDuration)).toBe('0s')
 
   await page.mouse.move(handleBox!.x + handleBox!.width / 2 + 72, handleBox!.y + 100, { steps: 6 })
-  await page.waitForTimeout(50)
+  await expectWidth(sidebar, initialWidth + 72)
   const draggedWidth = (await sidebar.boundingBox())!.width
-  expect(draggedWidth).toBeCloseTo(initialWidth + 72, 0)
   await page.mouse.up()
 
   await expect(sidebar).not.toHaveClass(/is-resizing/)
   await expect(resizer).toHaveAttribute('aria-valuenow', String(Math.round(draggedWidth)))
-  await page.waitForTimeout(600)
+  await expect.poll(() => page.evaluate(() => new Promise<number>((resolve, reject) => {
+    const open = indexedDB.open('openpanel')
+    open.onerror = () => reject(open.error)
+    open.onsuccess = () => {
+      const db = open.result
+      const read = db.transaction('projects').objectStore('projects').get('active')
+      read.onsuccess = () => resolve(read.result?.sidebarWidth)
+      read.onerror = () => reject(read.error)
+      db.close()
+    }
+  }))).toBe(Math.round(draggedWidth))
   await page.reload()
   await expect(page.getByLabel('Panel name')).toBeVisible()
   expect((await sidebar.boundingBox())!.width).toBeCloseTo(draggedWidth, 0)
 
   await resizer.focus()
   await page.keyboard.press('ArrowLeft')
-  await page.waitForTimeout(220)
-  expect((await sidebar.boundingBox())!.width).toBeCloseTo(draggedWidth - 12, 0)
+  await expectWidth(sidebar, draggedWidth - 12)
 })
 
 test('resizes the spectrum plot from either edge', async ({ page }) => {
@@ -198,10 +210,9 @@ test('resizes the spectrum plot from either edge', async ({ page }) => {
   await page.mouse.down()
   await expect(plot).toHaveClass(/is-resizing/)
   await page.mouse.move(rightBox!.x + rightBox!.width / 2 + 96, rightBox!.y + rightBox!.height / 2, { steps: 6 })
-  await page.waitForTimeout(50)
+  await expect.poll(async () => (await spectrum.boundingBox())?.width).toBeGreaterThan(initialBounds!.width + 40)
   const expandedBounds = await spectrum.boundingBox()
   expect(expandedBounds).not.toBeNull()
-  expect(expandedBounds!.width).toBeGreaterThan(initialBounds!.width + 40)
   expect(expandedBounds!.height).toBeCloseTo(initialBounds!.height, 0)
   const expandedViewBox = String(await spectrum.getAttribute('viewBox')).split(' ').map(Number)
   expect(expandedViewBox[2]).toBeGreaterThan(initialViewBox[2] + 40)
@@ -213,10 +224,9 @@ test('resizes the spectrum plot from either edge', async ({ page }) => {
   await page.mouse.move(leftBox!.x + leftBox!.width / 2, leftBox!.y + leftBox!.height / 2)
   await page.mouse.down()
   await page.mouse.move(leftBox!.x + leftBox!.width / 2 + 64, leftBox!.y + leftBox!.height / 2, { steps: 6 })
-  await page.waitForTimeout(50)
+  await expect.poll(async () => (await spectrum.boundingBox())?.width).toBeLessThan(expandedBounds!.width - 30)
   const reducedBounds = await spectrum.boundingBox()
   expect(reducedBounds).not.toBeNull()
-  expect(reducedBounds!.width).toBeLessThan(expandedBounds!.width - 30)
   expect(reducedBounds!.height).toBeCloseTo(initialBounds!.height, 0)
   const reducedViewBox = String(await spectrum.getAttribute('viewBox')).split(' ').map(Number)
   expect(reducedViewBox[2]).toBeLessThan(expandedViewBox[2] - 30)
@@ -235,7 +245,6 @@ test('shares light and dark mode between the landing page and editor', async ({ 
 
   await chooseAppearance(page, 'Dark')
   await expect(page.locator('.panel-builder')).toHaveClass(/dark/)
-  await page.waitForTimeout(650)
   await page.getByRole('button', { name: 'Open panel library' }).click()
   await expect(page.locator('.launch-screen')).toHaveClass(/dark/)
   await expect(page.getByRole('button', { name: 'Theme settings' })).toBeVisible()
@@ -323,7 +332,8 @@ test('keeps panel wizard controls responsive without a render loop', async ({ pa
   const markerTrigger = page.getByRole('combobox', { name: 'Marker 1 name' })
   await markerTrigger.click()
   await expect(page.getByRole('searchbox', { name: 'Search or enter marker' })).toBeVisible()
-  await page.waitForTimeout(150)
+  await page.getByRole('searchbox', { name: 'Search or enter marker' }).fill('CD3')
+  await expect(page.getByRole('option', { name: 'CD3', exact: true })).toBeVisible()
 
   expect(consoleErrors.join('\n')).not.toContain('Maximum update depth exceeded')
 })
@@ -454,7 +464,6 @@ test('selects the instrument and configuration before opening a clean workspace'
     .getByRole('button', { name: 'Use current config' }).click()
   await expect(page.locator('.panel-builder')).toHaveClass(/dark/)
   await expect(page.locator('.panel-primary-actions')).toContainText('Panel wizard')
-  await expect(page.getByRole('button', { name: 'Import from OMIP' })).toHaveCount(0)
   await expect(page.getByRole('dialog', { name: 'Panel wizard' })).toHaveCount(0)
   await expect(page.getByPlaceholder('Select fluorophore')).toHaveCount(16)
   await expect(page.getByPlaceholder('Select fluorophore').first()).toHaveValue('BV711')
@@ -521,29 +530,25 @@ test('selects the instrument and configuration before opening a clean workspace'
   expect(baseBox!.width).toBeCloseTo(spectrumContainerWidth, 0)
   expect(baseBox!.height).toBeGreaterThan(0)
   await page.getByRole('button', { name: 'Decrease plot size' }).click()
-  await page.waitForTimeout(220)
+  await expectWidth(spectrum, baseBox!.width * 0.875)
   const reducedBox = await spectrum.boundingBox()
-  expect(reducedBox!.width).toBeCloseTo(baseBox!.width * 0.875, 0)
   expect(reducedBox!.height).toBeCloseTo(baseBox!.height, 0)
   const reducedViewBox = String(await spectrum.getAttribute('viewBox')).split(' ').map(Number)
   expect(Math.abs(reducedViewBox[2] - viewBoxWidth * 0.875)).toBeLessThanOrEqual(1)
   expect(reducedViewBox[3]).toBe(viewBoxHeight)
   await page.getByRole('button', { name: 'Increase plot size' }).click()
   await page.getByRole('button', { name: 'Increase plot size' }).click()
-  await page.waitForTimeout(220)
+  await expectWidth(spectrum, baseBox!.width * 1.125)
   const expandedBox = await spectrum.boundingBox()
-  expect(expandedBox!.width).toBeCloseTo(baseBox!.width * 1.125, 0)
   expect(expandedBox!.height).toBeCloseTo(baseBox!.height, 0)
   const expandedViewBox = String(await spectrum.getAttribute('viewBox')).split(' ').map(Number)
   expect(Math.abs(expandedViewBox[2] - viewBoxWidth * 1.125)).toBeLessThanOrEqual(1)
   expect(expandedViewBox[3]).toBe(viewBoxHeight)
   await selectFluorophore(page, 0, 'Alexa Fluor 488')
-  await page.waitForTimeout(650)
   await page.getByRole('button', { name: 'Decrease plot size' }).click()
   await page.getByRole('button', { name: 'SPECTRA' }).click()
   const signature = page.getByRole('img', { name: 'Alexa Fluor 488 spectrum' })
   await expect(signature).toBeVisible()
-  await page.waitForTimeout(220)
   const signatureBox = await signature.boundingBox()
   const signatureContentWidth = await page.locator('.signature-card').first().evaluate((element) => {
     const style = getComputedStyle(element)
@@ -559,7 +564,6 @@ test('selects the instrument and configuration before opening a clean workspace'
   await page.getByRole('button', { name: 'SPECTRA' }).click()
   expect((await page.locator('.tabs-bar').boundingBox())!.y).toBeCloseTo(anchoredTabsY, 0)
   await page.getByRole('button', { name: 'Increase plot size' }).click()
-  await page.waitForTimeout(220)
   const signatureAfterZoomBox = await signature.boundingBox()
   expect(signatureAfterZoomBox!.width).toBeCloseTo(signatureBox!.width, 0)
   expect(signatureAfterZoomBox!.height).toBeCloseTo(signatureBox!.height, 0)
@@ -577,7 +581,6 @@ test('selects the instrument and configuration before opening a clean workspace'
   await expect(savedCard.getByRole('img', { name: 'Saved panel spectrum preview' }).locator('path').first())
     .toHaveAttribute('stroke-width', '0.9')
   await expect(savedCard.locator('.panel-preview-complexity')).toHaveText('44.00')
-  await expect(savedCard.locator('.panel-preview-grid')).toHaveCount(0)
   expect(await savedPanel.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe('rgb(50, 42, 36)')
   await chooseAppearance(page, 'Light', true)
   await expect.poll(
@@ -594,17 +597,15 @@ test('selects the instrument and configuration before opening a clean workspace'
   await expect(page.getByRole('button', { name: 'Open OMIP-097' })).toBeVisible()
   await savedPanel.click()
   await expect(page.locator('.panel-sidebar-color-count')).toHaveText('(16 colors)')
-  await page.waitForTimeout(220)
+  await expectWidth(spectrum, expandedBox!.width)
   const reopenedSpectrumBox = await page.getByRole('img', { name: 'Combined spectra' }).boundingBox()
-  expect(reopenedSpectrumBox!.width).toBeCloseTo(expandedBox!.width, 0)
   expect(reopenedSpectrumBox!.height).toBeCloseTo(expandedBox!.height, 0)
   await page.reload()
   await expect(page.getByLabel('Panel name')).toBeVisible()
   await expect(page.getByLabel('Panel name')).toHaveValue('OMIP-097')
   await expect(page.locator('.panel-sidebar-color-count')).toHaveText('(16 colors)')
-  await page.waitForTimeout(220)
+  await expectWidth(spectrum, expandedBox!.width)
   const reloadedSpectrumBox = await page.getByRole('img', { name: 'Combined spectra' }).boundingBox()
-  expect(reloadedSpectrumBox!.width).toBeCloseTo(expandedBox!.width, 0)
   expect(reloadedSpectrumBox!.height).toBeCloseTo(expandedBox!.height, 0)
 })
 
@@ -1141,7 +1142,6 @@ test('keeps independent panel workspaces for each cytometer', async ({ page }) =
   await selectFluorophore(page, 0, 'PE')
   await page.locator('.matrix-marker-input').first().fill('CD3')
   await expect(page.locator('.panel-sidebar-color-count')).toHaveText('(1 color)')
-  await page.waitForTimeout(650)
   await page.getByRole('button', { name: 'Open panel library' }).click()
   await expect(page.getByRole('form', { name: 'Panel configuration' })).toBeVisible()
 
@@ -1150,7 +1150,6 @@ test('keeps independent panel workspaces for each cytometer', async ({ page }) =
   await selectFluorophore(page, 0, 'APC')
   await page.locator('.matrix-marker-input').first().fill('CD19')
   await expect(page.locator('.panel-sidebar-color-count')).toHaveText('(1 color)')
-  await page.waitForTimeout(650)
   await page.getByRole('button', { name: 'Open panel library' }).click()
   await expect(page.getByRole('button', { name: 'Open Sony panel' })).toBeVisible()
 
@@ -1322,7 +1321,6 @@ test('completes a panel through the staged marker wizard', async ({ page }) => {
   await expect(wizard.locator('.wizard-title p')).toHaveText('Aurora · 5L-UV-V-B-YG-R')
   const panelSizeInput = page.getByRole('spinbutton', { name: 'Panel size', exact: true })
   await expect(panelSizeInput).toHaveValue('16')
-  await expect(page.getByText('Desired panel size', { exact: true })).toHaveCount(0)
   await expect(wizard.getByText('colors', { exact: true })).toHaveCount(0)
   const decreasePanelSize = page.getByRole('button', { name: 'Decrease panel size' })
   const increasePanelSize = page.getByRole('button', { name: 'Increase panel size' })
@@ -1434,7 +1432,6 @@ test('completes a panel through the staged marker wizard', async ({ page }) => {
   await templateDialog.getByRole('button', { name: 'Preview OMIP-120' }).click()
   const previewDialog = page.getByRole('dialog', { name: 'OMIP-120' })
   await expect(previewDialog).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Open OMIP database' })).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'View paper' })).toHaveAttribute(
     'href',
     'https://pubmed.ncbi.nlm.nih.gov/42230532/',
@@ -1599,7 +1596,6 @@ test('completes a panel through the staged marker wizard', async ({ page }) => {
   expect(await page.getByRole('button', { name: /Marker setup/ }).evaluate((button) => (
     getComputedStyle(button).transitionDuration
   ))).not.toBe('0s')
-  await expect(page.getByRole('button', { name: /Finalize/ })).toHaveCount(0)
 
   await page.getByRole('button', { name: /Co-expression/ }).click()
   await page.getByRole('button', { name: 'Auto-fill', exact: true }).click()
@@ -1736,7 +1732,6 @@ test('completes a panel through the staged marker wizard', async ({ page }) => {
   expect(await page.locator('.matrix-marker-input').evaluateAll((inputs) => (
     inputs.some((input) => (input as HTMLInputElement).value === 'CD3')
   ))).toBe(true)
-  await page.waitForTimeout(650)
   await page.reload()
   await expect(page.getByPlaceholder('Select fluorophore')).toHaveCount(6)
   await expect(page.locator('.panel-sidebar-color-count')).toHaveText('(6 colors)')

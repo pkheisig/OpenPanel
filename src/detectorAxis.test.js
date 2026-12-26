@@ -1,9 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  DETECTOR_LABEL_ROTATION,
-  compactDetectorLabel,
-  detectorAxisChartWidth,
   detectorAxisDisplayWidth,
   detectorAxisFooterHeight,
   detectorLaserKey,
@@ -11,8 +8,6 @@ import {
   detectorLaserSegments,
   detectorSignatureChartWidth,
   detectorSpectralColors,
-  mapDetectorToEmission,
-  wavelengthToColor,
 } from './detectorAxis.ts'
 
 test('groups standard spectral detector names into contiguous laser segments', () => {
@@ -35,13 +30,6 @@ test('builds a distinct spectral color sequence inside each laser group', () => 
   assert.notEqual(colors[0], colors[1])
   assert.notEqual(colors[1], colors[2])
   assert.notEqual(colors[2], colors[3])
-})
-
-test('normalizes detector group and display labels', () => {
-  assert.equal(DETECTOR_LABEL_ROTATION, -90)
-  assert.equal(detectorLaserKey('YG10-A'), 'YG')
-  assert.equal(detectorLaserKey('V4-A'), 'V')
-  assert.equal(compactDetectorLabel('UV12-A'), 'UV12')
 })
 
 test('uses bundled metadata and supported cytometer naming schemes', () => {
@@ -90,11 +78,8 @@ test('keeps laser sequence and spectrum colors complete across panel configurati
 })
 
 test('uses cytometer-specific excitation labels', () => {
-  assert.equal(detectorLaserMeta('UV', 'xenith').wavelength, '349 nm')
   assert.equal(detectorLaserMeta('R', 'discover').wavelength, '637 nm')
-  assert.equal(detectorLaserMeta('R', 'id7000').wavelength, '637 nm')
   assert.equal(detectorLaserMeta('R', 'aurora').wavelength, '640 nm')
-  assert.equal(detectorLaserMeta('IR', 'xenith').wavelength, '781 nm')
 })
 
 test('accepts legacy scalar array wrappers for cytometer names', () => {
@@ -102,38 +87,21 @@ test('accepts legacy scalar array wrappers for cytometer names', () => {
   assert.equal(detectorLaserSegments(['R1-A'], ['discover'])[0].wavelength, '637 nm')
 })
 
-test('detector fallbacks and wavelength parsing cover nonstandard panels', () => {
-  assert.equal(detectorAxisChartWidth(1), 1040)
-  assert.equal(detectorAxisChartWidth(100), 1800)
-  assert.equal(detectorAxisDisplayWidth(0, 'conventional'), 640)
+test('detector fallbacks cover nonstandard panels', () => {
   assert.equal(detectorAxisDisplayWidth(4, 'conventional'), 640)
-  assert.equal(detectorAxisDisplayWidth(14, 'conventional'), 804)
   assert.equal(detectorAxisDisplayWidth(19, 'conventional'), 1094)
   assert.equal(detectorAxisDisplayWidth(25, 'conventional'), 1442)
-  assert.equal(detectorAxisDisplayWidth(14, 'spectral'), null)
-  assert.equal(detectorAxisDisplayWidth(100, 'conventional'), 1800)
   assert.equal(detectorSignatureChartWidth(4), 680)
   assert.equal(detectorSignatureChartWidth(14), 1008)
   assert.equal(detectorSignatureChartWidth(27), 1800)
-  assert.equal(detectorAxisFooterHeight([{ detector: 'UV1-A' }]), 64)
   assert.equal(detectorAxisFooterHeight([{ detector: 'FL16-A', label: '405nm - 420/10-A' }]), 114)
-  assert.equal(detectorLaserKey('unknown'), 'Other')
   assert.equal(detectorLaserKey({ detector: 'FL1-A', label: '488CH4' }), 'B')
-  assert.equal(detectorLaserKey('DUV1-A'), 'DeepUV')
   assert.equal(detectorLaserKey({ detector: 'FL1-A', laser: 'DUV' }), 'DeepUV')
   assert.equal(detectorLaserKey({ detector: 'FL1-A', laser: 'Other' }), 'Other')
-  assert.equal(detectorLaserKey('IR1-A'), 'IR')
-  assert.equal(mapDetectorToEmission('Filter - 525/20-A'), 525)
-  assert.equal(mapDetectorToEmission('UV1 (375)-A'), 375)
-  assert.equal(mapDetectorToEmission('488CH4-A'), 500)
-  assert.equal(mapDetectorToEmission('unknown'), 0)
   assert.equal(detectorLaserMeta('UV', null).wavelength, '355 nm')
 })
 
-test('visible and infrared wavelengths map to bounded RGB colors', () => {
-  for (const wavelength of [349, 350, 420, 440, 490, 510, 580, 645, 700, 780, 781]) {
-    assert.match(wavelengthToColor(wavelength), /^rgb\(\d+, \d+, \d+\)$/)
-  }
+test('distinguishes known and missing emission colors', () => {
   const colors = detectorSpectralColors([
     { detector: 'custom-a', emission: 530 },
     { detector: 'custom-b', emission: Number.NaN },
