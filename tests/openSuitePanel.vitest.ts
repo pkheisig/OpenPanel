@@ -65,3 +65,14 @@ test('uses instrument channel names for conventional OpenGate exchange', async (
   expect(panel.peak_detectors).toEqual(['macsquant_analyzer10_B1', 'macsquant_analyzer10_R1'])
   expect(conventionalFixture.payload.channels.map(c => c.name)).toEqual(['B1', 'R1'])
 })
+
+test.each([
+  ['rank_deficient', 'Dependent response signatures'],
+  ['invalid', 'Invalid response signatures'],
+] as const)('reports %s responses while markers are incomplete', async (status, message) => {
+  const panel = await aurora()
+  const current = { ...panel, collinearity: { ...panel.collinearity!, status } }
+  const incomplete = [{ ...rows[0], marker: '' }, rows[1]]
+  expect(checkPanel(current, incomplete).issues).toEqual([`Missing marker · ${rows[0].fluor}`, message])
+  expect(checkPanel(current, incomplete.slice(1)).issues).not.toContain(message)
+})

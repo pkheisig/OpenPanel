@@ -1069,23 +1069,10 @@ const PanelBuilder = ({
         await fetchPanel(cytometer, configuration, []).catch((clearError) => {
             setError(panelErrorMessage(clearError, 'Could not clear the panel.'));
         });
-        const activeCytometer = getCytometerName(cytometer);
-        await persistProjectState({
-            ...projectState,
-            slots: nextSlots,
-            viaOpenGate: false,
-            markers: {},
-            wizard: null,
-            cytometerPanels: {
-                ...projectState.cytometerPanels,
-                [activeCytometer]: {
-                    configuration: getCytometerName(configuration),
-                    slots: nextSlots,
-                    markers: {},
-                    wizard: null,
-                },
-            },
-        });
+        await persistProjectState(createPanelBuilderProjectState(
+            cytometer, configuration, projectTheme, nextSlots, {}, tab,
+            sidebarWidth, sidebarCollapsed, plotScale, null, cytometerPanels, projectProvenance,
+        ));
     };
 
     const confirmClearPanel = async () => {

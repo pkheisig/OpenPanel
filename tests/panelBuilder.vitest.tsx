@@ -964,3 +964,18 @@ test('an earlier save cannot clear the embedded close guard for a newer edit', a
   expect(lifecycle.getState().dirty).toBe(true)
   await waitFor(() => expect(lifecycle.getState().dirty).toBe(false))
 })
+
+test('clearing an OpenGate return releases the close guard on the first save', async () => {
+  const lifecycle = createOpenPanelLifecycleReporter({ mode: 'embedded' })
+  render(
+    <OpenPanelHostProvider services={createDefaultOpenPanelHostServices()} lifecycle={lifecycle}>
+      <PanelBuilder embedded initialProject={{ ...project, viaOpenGate: true }} />
+    </OpenPanelHostProvider>,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: 'Clear project panel' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Clear panel' }))
+  await waitFor(() => expect(mocks.saveActiveProject).toHaveBeenCalledTimes(1))
+  await waitFor(() => expect(lifecycle.getState()).toMatchObject({ dirty: false, persistenceInFlight: false }))
+  expect(mocks.saveActiveProject).toHaveBeenCalledTimes(1)
+  expect(mocks.saveActiveProject).toHaveBeenCalledWith(expect.not.objectContaining({ viaOpenGate: expect.anything() }))
+})

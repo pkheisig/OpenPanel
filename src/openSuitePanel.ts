@@ -59,9 +59,9 @@ export function checkPanel(panel: PanelPayload, rows: Row[]) {
     assigned.set(name, fluor)
     channels.push({ id, name, marker, fluorophore: fluor })
   }
-  if (rows.length && !issues.length) {
+  if (rows.length) {
     if (rows.length !== panel.selected.length || rows.some(({ fluor }, i) => fluor !== panel.selected[i])) {
-      issues.push('Channel assignments unavailable')
+      if (!issues.length) issues.push('Channel assignments unavailable')
     } else if (panel.collinearity?.status === 'rank_deficient') {
       issues.push('Dependent response signatures')
     } else if (panel.collinearity?.status === 'invalid') {
