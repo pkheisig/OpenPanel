@@ -162,10 +162,10 @@ wizard.close,wizard,openpanel_activate,True,True,True,Paired Chromium and stdio 
 wizard.apply,wizard,openpanel_activate,True,True,True,Paired Chromium and stdio check wizard.apply observed (3 colors)
 editor.escape-theme,editor,openpanel_key,True,True,True,Supplemental paired test: open editor theme settings and press Escape. Both paths showed Build panel in the library.
 editor.native-text-undo,editor,openpanel_key,True,True,True,"Supplemental paired test: edit panel name to Alpha then Beta, undo in the input. Both paths restored Alpha."
-editor.retry-start,editor,openpanel_activate,False,False,False,"Try again requires an asset load failure. The malformed-asset browser case checks rejection, not retry."
-wizard.retry-references,wizard,openpanel_activate,False,False,False,Retry requires a failed reference load. No fault injection in the stdio session.
-host.return-to-cockpit,host,,False,False,False,Embedded only. The standalone client cannot assume host navigation ownership.
-host.return-after-failure,host,,False,False,False,Embedded error exit depends on host permissions and a failed boot.
+editor.retry-start,editor,openpanel_activate,True,True,True,One-shot 503 on Aurora spectra. Try again restored the editor and wizard trigger via direct input and stdio.
+wizard.retry-references,wizard,openpanel_activate,True,True,True,One-shot brightness reference 503. Retry removed the error and allowed matching marker selection in both runs.
+host.return-to-cockpit,host,openpanel_activate,True,True,True,"Packaged embedded app, host allows close. Both paths unmounted and reported Host received exit."
+host.return-after-failure,host,openpanel_activate,True,True,True,After a 503 during boot the packaged module returned to the disposable host through its exit callback.
+platform.offline-reopen,platform,openpanel_reload,True,True,True,Both paths reloaded with a controlling service worker after shutdown of the loopback test origin and Chromium network disabled. Instrument choices opened.
 platform.native-open,platform,,False,False,False,Native browser picker would access an OS library. Tested equivalent in-memory uploads only.
 platform.native-save,platform,,False,False,False,Native browser picker would write to disk. Tested download fallback only.
-platform.offline-reopen,platform,,True,False,False,Chromium offline-reopen test passed. The isolated MCP browser uses intercepted assets without a service worker.
