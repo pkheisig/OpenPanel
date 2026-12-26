@@ -1,0 +1,32 @@
+{
+  "format": "opensuite",
+  "version": 1,
+  "source": "OpenPanel",
+  "kind": "panel",
+  "provenance": {
+    "instrument": "Miltenyi MACSQuant",
+    "cytometer": "macsquant",
+    "configuration": "macsquant_analyzer10",
+    "mode": "conventional",
+    "response": "synthetic_filter_proxy",
+    "reference": "conventional_detector_dictionary.csv + fluorophore_dictionary.csv",
+    "version": "response-provenance-v1"
+  },
+  "payload": {
+    "instrument": "Miltenyi MACSQuant Analyzer 10",
+    "channels": [
+      {
+        "id": "fitc",
+        "name": "B1",
+        "marker": "Marker A",
+        "fluorophore": "FITC"
+      },
+      {
+        "id": "apc",
+        "name": "R1",
+        "marker": "Marker B",
+        "fluorophore": "APC"
+      }
+    ]
+  }
+}

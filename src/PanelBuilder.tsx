@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components -- pure panel helpers remain colocated with their component contract */
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { ArrowLeft, ChevronDown, Download, FileJson2, FileSpreadsheet, Minus, PanelLeftClose, PanelLeftOpen, Plus, Redo2, Trash2, Undo2, Upload, WandSparkles, X } from 'lucide-react';
 import './PanelBuilder.css';
@@ -8,6 +8,7 @@ import { ModuleLoadingState } from './ModuleLoadingState';
 import type { WizardApplication } from './PanelWizard';
 import { PanelVisualizations } from './PanelVisualizations';
 import { rankUiSelectOptions } from './uiSelectSearch';
+import { checkPanel, exportSuitePanel, readSuitePanel } from './openSuitePanel';
 import { projectJsonFilename } from './browserFiles';
 import { buildPanelPayload, resolveKnownConfiguration } from './spectralEngine';
 import { fluorophoreIdentity } from './fluorophoreNames';
@@ -168,6 +169,10 @@ export function trimInitialPanel(
 ): { slots: string[]; markers: Record<number, string> } | null {
     const colorCount = new Set(slots.filter(Boolean).map(fluorophoreIdentity)).size;
     if (colorCount > maxPanelSize || slots.length <= maxPanelSize) return null;
+    // Older imports may have placed assignments beyond the instrument capacity.
+    // Preserve occupied slots and their wizard indices until explicitly removed.
+    if (slots.slice(maxPanelSize).some(Boolean)
+        || Object.entries(markers).some(([index, marker]) => Number(index) >= maxPanelSize && marker)) return null;
     const nextSlots = slots.slice(0, maxPanelSize);
     const nextMarkers = Object.fromEntries(
         Object.entries(markers)
@@ -198,6 +203,7 @@ export function createPanelBuilderProjectState(
     wizard: WizardProjectState | null,
     cytometerPanels: Record<string, CytometerPanelState>,
     provenance?: OpenSuiteProvenance,
+    viaOpenGate = false,
 ): ProjectState {
     const activeCytometer = getCytometerName(cytometer);
     const activePanel: CytometerPanelState = {
@@ -242,6 +248,7 @@ export function createPanelBuilderProjectState(
             [activeCytometer]: activePanel,
         },
         ...(provenance ? { provenance } : {}),
+        ...(viaOpenGate ? { viaOpenGate } : {}),
     };
 }
 
@@ -345,6 +352,7 @@ const loadPanelWizard = () => import('./PanelWizard');
 const PanelWizard = lazy(() => loadPanelWizard().then((module) => ({ default: module.PanelWizard })));
 
 type PanelEditSnapshot = {
+    viaOpenGate: boolean;
     slots: string[];
     markers: Record<number, string>;
     wizard: WizardProjectState | null;
@@ -487,6 +495,7 @@ const PanelBuilder = ({
     });
     const slotsRef = useRef<string[]>(slots);
     const importInputRef = useRef<HTMLInputElement | null>(null);
+    const suiteInputRef = useRef<HTMLInputElement | null>(null);
     const projectInputRef = useRef<HTMLInputElement | null>(null);
     const fileActionsRef = useRef<HTMLDivElement | null>(null);
     const sidebarRef = useRef<HTMLElement | null>(null);
@@ -494,6 +503,8 @@ const PanelBuilder = ({
     const sidebarResizeCleanupRef = useRef<(() => void) | null>(null);
     const [markers, setMarkers] = useState<Record<number, string>>(() => initialProject?.markers ?? {});
     const markersRef = useRef(markers);
+    const [viaOpenGate, setViaOpenGate] = useState(initialProject?.viaOpenGate === true);
+    const [projectProvenance, setProjectProvenance] = useState(initialProject?.provenance);
     const [panelName, setPanelName] = useState(projectName);
     const bootSelectionRef = useRef({ cytometer, configuration, slots });
     const bootPromiseRef = useRef<Promise<void> | null>(null);
@@ -504,8 +515,7 @@ const PanelBuilder = ({
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(initialError ?? '');
     const [persistenceError, setPersistenceError] = useState('');
-    const [dirty, setDirty] = useState(false);
-    const persistedProjectFingerprintRef = useRef<string | null>(null);
+    const [savedFingerprint, setSavedFingerprint] = useState<string | null>(null);
     const [exporting, setExporting] = useState(false);
     const [importing, setImporting] = useState(false);
     const [hoveredFluor, setHoveredFluor] = useState<string | null>(null);
@@ -610,20 +620,13 @@ const PanelBuilder = ({
             plotScale,
             wizardState,
             cytometerPanels,
-            initialProject?.provenance,
+            projectProvenance,
+            viaOpenGate,
         );
-    }, [cytometer, configuration, projectTheme, slots, markers, tab, sidebarWidth, sidebarCollapsed, plotScale, wizardState, cytometerPanels, initialProject?.provenance]);
-    const projectFingerprint = useMemo(() => JSON.stringify(projectState), [projectState]);
-
-    useEffect(() => {
-        if (!guiStateLoaded) return;
-        if (persistedProjectFingerprintRef.current === null) {
-            persistedProjectFingerprintRef.current = projectFingerprint;
-            setDirty(false);
-            return;
-        }
-        setDirty(persistedProjectFingerprintRef.current !== projectFingerprint);
-    }, [guiStateLoaded, projectFingerprint]);
+    }, [cytometer, configuration, projectTheme, slots, markers, tab, sidebarWidth, sidebarCollapsed, plotScale, wizardState, cytometerPanels, projectProvenance, viaOpenGate]);
+    const projectFingerprint = useMemo(() => JSON.stringify([panelName, projectState]), [panelName, projectState]);
+    const dirty = savedFingerprint !== null && savedFingerprint !== projectFingerprint;
+    if (guiStateLoaded && savedFingerprint === null) setSavedFingerprint(projectFingerprint);
 
     useEffect(() => {
         lifecycle.report({
@@ -634,24 +637,29 @@ const PanelBuilder = ({
         });
     }, [configuration, cytometer, dirty, exporting, historyBusy, importing, lifecycle, loading, projectId]);
 
-    const persistProjectState = useCallback(async (state: ProjectState = projectState) => {
-        if (recoveryMode) return;
-        try {
-            lifecycle.report({ persistenceInFlight: true, busy: true });
-            if (projectId) {
-                await host.projects.savePanelProject(projectId, panelName, state);
-            } else {
-                await host.projects.saveActiveProject(state);
+    const pendingSave = useRef(Promise.resolve());
+    const persistProjectState = useCallback((state: ProjectState = projectState) => {
+        const save = pendingSave.current.then(async () => {
+            if (recoveryMode) return;
+            try {
+                lifecycle.report({ persistenceInFlight: true, busy: true });
+                if (projectId) {
+                    const stored = await host.projects.savePanelProject(projectId, panelName, state);
+                    if (stored?.loadError) throw new Error(stored.loadError);
+                } else {
+                    await host.projects.saveActiveProject(state);
+                }
+                setSavedFingerprint(JSON.stringify([panelName, state]));
+                setPersistenceError('');
+            } catch (persistError) {
+                setPersistenceError(panelErrorMessage(persistError, 'Could not save this panel.'));
+                throw persistError;
+            } finally {
+                lifecycle.report({ persistenceInFlight: false, busy: loading || exporting || importing });
             }
-            persistedProjectFingerprintRef.current = JSON.stringify(state);
-            setDirty(false);
-            setPersistenceError('');
-        } catch (persistError) {
-            setPersistenceError(panelErrorMessage(persistError, 'Could not save this panel.'));
-            throw persistError;
-        } finally {
-            lifecycle.report({ persistenceInFlight: false, busy: loading || exporting || importing });
-        }
+        });
+        pendingSave.current = save.catch(() => undefined);
+        return save;
     }, [exporting, host.projects, importing, lifecycle, loading, panelName, projectId, projectState, recoveryMode]);
 
     const exitToPanelLibrary = useCallback(async () => {
@@ -660,12 +668,12 @@ const PanelBuilder = ({
     }, [exitHandler, persistProjectState]);
 
     useEffect(() => {
-        if (!guiStateLoaded) return;
+        if (!guiStateLoaded || importing) return;
         const timer = window.setTimeout(() => {
             void persistProjectState().catch(() => undefined);
         }, 500);
         return () => window.clearTimeout(timer);
-    }, [guiStateLoaded, persistProjectState]);
+    }, [guiStateLoaded, importing, persistProjectState]);
 
     const selected = useMemo(() => slots.filter(Boolean), [slots]);
     const selectedColorCount = useMemo(() => new Set(selected.map(fluorophoreIdentity)).size, [selected]);
@@ -752,6 +760,8 @@ const PanelBuilder = ({
         }))
         .filter(row => row.fluor), [markers, slots]);
 
+    const compatibility = useMemo(() => payload ? checkPanel(payload, selectedRows) : null, [payload, selectedRows]);
+
     const selectedConfigurationLabel = useMemo(() => {
         const hit = payload?.configurations.find(config => config.id === configuration);
         return hit?.label || '';
@@ -761,7 +771,8 @@ const PanelBuilder = ({
         slots: [...slotsRef.current],
         markers: { ...markersRef.current },
         wizard: wizardStateRef.current,
-    }), []);
+        viaOpenGate,
+    }), [viaOpenGate]);
 
     const syncHistoryAvailability = useCallback(() => {
         setHistoryAvailability({
@@ -832,6 +843,7 @@ const PanelBuilder = ({
         slotsRef.current = [...snapshot.slots];
         markersRef.current = { ...snapshot.markers };
         wizardStateRef.current = snapshot.wizard;
+        setViaOpenGate(snapshot.viaOpenGate);
         setSlots(snapshot.slots);
         setMarkers(snapshot.markers);
         setWizardState(snapshot.wizard);
@@ -932,7 +944,7 @@ const PanelBuilder = ({
         };
         const handleEscape = (event: KeyboardEvent) => {
             if (event.key !== 'Escape' || event.defaultPrevented) return;
-            if (showPanelWizard) return;
+            if (showPanelWizard || importing) return;
             event.preventDefault();
             if (showClearConfirmation) {
                 if (shouldDismissClearConfirmation(clearingPanel)) setShowClearConfirmation(false);
@@ -950,7 +962,7 @@ const PanelBuilder = ({
                 setFileMenu(null);
                 return;
             }
-            if (exitHandler) void exitToPanelLibrary();
+            if (exitHandler) void exitToPanelLibrary().catch(() => undefined);
         };
         document.addEventListener('mousedown', handleClickOutside);
         document.addEventListener('keydown', handleEscape);
@@ -958,7 +970,7 @@ const PanelBuilder = ({
             document.removeEventListener('mousedown', handleClickOutside);
             document.removeEventListener('keydown', handleEscape);
         };
-    }, [activeSlot, clearingPanel, exitHandler, exitToPanelLibrary, fileMenu, showClearConfirmation, showPanelWizard, showPdfConfirm]);
+    }, [activeSlot, clearingPanel, exitHandler, exitToPanelLibrary, fileMenu, importing, showClearConfirmation, showPanelWizard, showPdfConfirm]);
 
     const updateSlot = async (index: number, fluor: string) => {
         if (recoveryMode) return;
@@ -976,6 +988,14 @@ const PanelBuilder = ({
             setError(panelErrorMessage(err, 'Could not update panel.'));
         });
     };
+
+    // Queue the edit before waiting for a refresh, which can finish after a newer autosave.
+    const savePanelEdit = (nextSlots: string[], nextMarkers: Record<number, string>, fromOpenGate = viaOpenGate) =>
+        persistProjectState(createPanelBuilderProjectState(
+            cytometer, configuration, projectTheme, nextSlots, nextMarkers, tab,
+            sidebarWidth, sidebarCollapsed, plotScale, wizardStateRef.current,
+            cytometerPanels, projectProvenance, fromOpenGate,
+        ));
 
     const removeSlot = async (index: number) => {
         if (recoveryMode) return;
@@ -1001,10 +1021,12 @@ const PanelBuilder = ({
         setActiveSlot(null);
         host.storage.setItem('spectreasy_slots', JSON.stringify(nextSlots));
         host.storage.setItem('spectreasy_markers', JSON.stringify(nextMarkers));
-        await fetchPanel(cytometer, configuration, nextSlots.filter(Boolean)).catch(err => {
-            setError(panelErrorMessage(err, 'Could not update panel.'));
-        });
-        await persistProjectState({ ...projectState, slots: nextSlots, markers: nextMarkers });
+        await Promise.all([
+            savePanelEdit(nextSlots, nextMarkers).catch(() => undefined),
+            fetchPanel(cytometer, configuration, nextSlots.filter(Boolean)).catch(err => {
+                setError(panelErrorMessage(err, 'Could not update panel.'));
+            }),
+        ]);
     };
 
     const addSlot = () => {
@@ -1048,30 +1070,18 @@ const PanelBuilder = ({
         wizardStateRef.current = null;
         setSlots(nextSlots);
         setMarkers({});
+        setViaOpenGate(false);
         setWizardState(null);
         setQueries({});
         setActiveSlot(null);
         host.storage.setItem('spectreasy_slots', JSON.stringify(nextSlots));
         host.storage.setItem('spectreasy_markers', '{}');
-        await fetchPanel(cytometer, configuration, []).catch((clearError) => {
-            setError(panelErrorMessage(clearError, 'Could not clear the panel.'));
-        });
-        const activeCytometer = getCytometerName(cytometer);
-        await persistProjectState({
-            ...projectState,
-            slots: nextSlots,
-            markers: {},
-            wizard: null,
-            cytometerPanels: {
-                ...projectState.cytometerPanels,
-                [activeCytometer]: {
-                    configuration: getCytometerName(configuration),
-                    slots: nextSlots,
-                    markers: {},
-                    wizard: null,
-                },
-            },
-        });
+        await Promise.all([
+            savePanelEdit(nextSlots, {}, false).catch(() => undefined),
+            fetchPanel(cytometer, configuration, []).catch((clearError) => {
+                setError(panelErrorMessage(clearError, 'Could not clear the panel.'));
+            }),
+        ]);
     };
 
     const confirmClearPanel = async () => {
@@ -1093,7 +1103,6 @@ const PanelBuilder = ({
         if (payload && desiredSize > payload.max_panel_size) {
             throw new Error(`The panel cannot exceed ${payload.max_panel_size} colors for this detector configuration.`);
         }
-        recordPanelEdit();
         const recommendationByMarker = new Map(
             recommendations.map(recommendation => [recommendation.markerId, recommendation.fluorophore]),
         );
@@ -1108,6 +1117,11 @@ const PanelBuilder = ({
             const name = marker.name.trim();
             if (name) nextMarkers[index] = name;
         });
+        const nextPayload = await fetchPanel(cytometer, configuration, nextSlots.filter(Boolean)).catch((wizardError) => {
+            throw new Error(panelErrorMessage(wizardError, 'Could not apply the panel recommendations.'));
+        });
+        if (!nextPayload) return;
+        recordPanelEdit();
         slotsRef.current = nextSlots;
         markersRef.current = nextMarkers;
         setSlots(nextSlots);
@@ -1115,10 +1129,7 @@ const PanelBuilder = ({
         syncWizardColorsWithPanel(nextSlots, undefined, false);
         host.storage.setItem('spectreasy_slots', JSON.stringify(nextSlots));
         host.storage.setItem('spectreasy_markers', JSON.stringify(nextMarkers));
-        await fetchPanel(cytometer, configuration, nextSlots.filter(Boolean)).catch((wizardError) => {
-            throw new Error(panelErrorMessage(wizardError, 'Could not apply the panel recommendations.'));
-        });
-        await persistProjectState({ ...projectState, slots: nextSlots, markers: nextMarkers });
+        await savePanelEdit(nextSlots, nextMarkers);
     };
 
     const filteredOptions = (slotIndex: number) => {
@@ -1247,7 +1258,23 @@ const PanelBuilder = ({
         });
     };
 
-    const importPanelCsv = async (file: File | null) => {
+    const exportOpenSuite = async () => {
+        if (recoveryMode || !payload) return;
+        try {
+            setError('');
+            const panel = exportSuitePanel(payload, selectedRows, viaOpenGate);
+            await host.files.saveBlob(new Blob([JSON.stringify(panel, null, 2) + '\n'], { type: 'application/json' }), {
+                suggestedName: projectJsonFilename(panelName).replace(/\.json$/, '.opensuite.json'),
+                description: 'OpenSuite panel',
+                mimeType: 'application/json',
+                extensions: ['.json'],
+            });
+        } catch (err) {
+            setError(panelErrorMessage(err, 'Could not export panel.'));
+        }
+    };
+
+    const importPanel = async (file: File | null, suite = false) => {
         if (recoveryMode) return;
         if (!file || !payload) return;
         setError('');
@@ -1256,22 +1283,30 @@ const PanelBuilder = ({
             const text = await host.files.readTextFileWithinLimit(
                 file,
                 PROJECT_RESOURCE_LIMITS.maxProjectFileBytes,
-                'Panel CSV',
+                suite ? 'OpenSuite panel' : 'Panel CSV',
             );
-            const imported = detectImportedPanelRows(text, payload.fluorophores, PROJECT_RESOURCE_LIMITS.maxStringLength);
+            const handoff = suite ? readSuitePanel(text, payload) : null;
+            const imported = handoff ?? detectImportedPanelRows(text, payload.fluorophores, PROJECT_RESOURCE_LIMITS.maxStringLength);
             if (imported.rows.length > payload.max_panel_size) {
                 throw new Error(`The imported panel contains ${imported.rows.length} colors, but this configuration supports at most ${payload.max_panel_size} colors (${payload.max_panel_size} detectors).`);
             }
             const nextFluorophores = imported.rows.map(row => row.fluor);
-            const nextPayload = await fetchPanel(cytometer, configuration, nextFluorophores, false, true);
+            const nextPayload = await fetchPanel(cytometer, configuration, nextFluorophores, false, true, false);
             if (!nextPayload) return;
-            recordPanelEdit();
+            handoff?.validate(nextPayload);
             const nextSlots = [...nextFluorophores];
-            while (nextSlots.length < emptySlots) nextSlots.push('');
+            while (nextSlots.length < Math.min(emptySlots, nextPayload.max_panel_size)) nextSlots.push('');
             const nextMarkers: Record<number, string> = {};
             imported.rows.forEach((row, index) => {
                 if (row.marker) nextMarkers[index] = row.marker;
             });
+            await persistProjectState(createPanelBuilderProjectState(
+                cytometer, configuration, projectTheme, nextSlots, nextMarkers, tab,
+                sidebarWidth, sidebarCollapsed, plotScale, null, cytometerPanels, projectState.provenance, handoff?.viaOpenGate,
+            ));
+            recordPanelEdit();
+            setViaOpenGate(handoff?.viaOpenGate ?? false);
+            setPayload(nextPayload);
             slotsRef.current = nextSlots;
             markersRef.current = nextMarkers;
             wizardStateRef.current = null;
@@ -1283,21 +1318,25 @@ const PanelBuilder = ({
             setQueries({});
             setActiveSlot(null);
         } catch (err) {
-            setError(panelErrorMessage(err, 'Could not import panel CSV.'));
+            setError(panelErrorMessage(err, suite ? 'Could not import OpenSuite panel.' : 'Could not import panel CSV.'));
         } finally {
             setImporting(false);
-            resetFileInputValue(importInputRef.current);
+            resetFileInputValue(suite ? suiteInputRef.current : importInputRef.current);
         }
     };
 
-    const choosePanelCsv = async () => {
+    const choosePanel = async (suite = false) => {
         if (recoveryMode) return;
-        const file = await host.files.openTextFile({
+        const file = await host.files.openTextFile(suite ? {
+            description: 'OpenSuite panel',
+            mimeType: 'application/json',
+            extensions: ['.json'],
+        } : {
             description: 'Panel CSV',
             mimeType: 'text/csv',
             extensions: ['.csv', '.tsv', '.txt'],
-        }, importInputRef.current);
-        if (hasSelectedFile(file)) await importPanelCsv(file);
+        }, suite ? suiteInputRef.current : importInputRef.current);
+        if (hasSelectedFile(file)) await importPanel(file, suite);
     };
 
     const currentProjectState = (): ProjectState => projectState;
@@ -1375,23 +1414,12 @@ const PanelBuilder = ({
             const nextCytometer = getCytometerName(nextPayload.cytometer);
             const nextConfiguration = getCytometerName(nextPayload.configuration);
             const nextCytometerPanels = await canonicalizeImportedInactivePanels(state, nextCytometer, host.assets);
-            const activeCytometerPanel = state.cytometerPanels[state.cytometer];
-            nextCytometerPanels[nextCytometer] = {
-                ...(activeCytometerPanel ?? { configuration: nextConfiguration, wizard: nextWizard }),
-                configuration: nextConfiguration,
-                slots: nextSlots,
-                markers: nextMarkers,
-                wizard: nextWizard,
-            };
-            await persistProjectState({
-                ...state,
-                cytometer: nextCytometer,
-                configuration: nextConfiguration,
-                slots: nextSlots,
-                markers: nextMarkers,
-                wizard: nextWizard,
-                cytometerPanels: nextCytometerPanels,
-            });
+            const importedState = createPanelBuilderProjectState(
+                nextCytometer, nextConfiguration, state.theme, nextSlots, nextMarkers, state.tab,
+                state.sidebarWidth, state.sidebarCollapsed, state.plotScale, nextWizard,
+                nextCytometerPanels, state.provenance, state.viaOpenGate,
+            );
+            await persistProjectState(importedState);
             setPayload(nextPayload);
             setCytometer(nextCytometer);
             setConfiguration(nextConfiguration);
@@ -1400,13 +1428,15 @@ const PanelBuilder = ({
             wizardStateRef.current = nextWizard;
             setSlots(nextSlots);
             setMarkers(nextMarkers);
+            setProjectProvenance(state.provenance);
+            setViaOpenGate(state.viaOpenGate === true);
             setTab(state.tab);
             setProjectTheme(state.theme);
             setSidebarWidth(state.sidebarWidth);
             setSidebarCollapsed(state.sidebarCollapsed);
             setPlotScale(state.plotScale);
             setWizardState(nextWizard);
-            setCytometerPanels(nextCytometerPanels);
+            setCytometerPanels(importedState.cytometerPanels);
             clearPanelHistory();
         } catch (err) {
             setError(panelErrorMessage(err, 'Could not import this OpenPanel project.'));
@@ -1426,6 +1456,25 @@ const PanelBuilder = ({
         if (hasSelectedFile(file)) await importProject(file);
     };
 
+    const handleShortcut = useEffectEvent((event: KeyboardEvent) => {
+        if (effectiveEmbedded || importing || loading || recoveryMode || historyBusy || !payload || event.defaultPrevented
+            || showPanelWizard || showPdfConfirm || showClearConfirmation || event.altKey || !(event.metaKey || event.ctrlKey)
+            || document.querySelector('[role="dialog"]')) return;
+        const key = event.key.toLowerCase();
+        if (key === 'z' && event.target instanceof Element && event.target.closest('input, textarea, [contenteditable]')) return;
+        if (!['z', 'o', 's'].includes(key)) return;
+        event.preventDefault();
+        setFileMenu(null);
+        if (key === 'z') void (event.shiftKey ? redoPanelEdit() : undoPanelEdit());
+        if (key === 'o') void (event.shiftKey ? choosePanel(true) : chooseProject());
+        if (key === 's') void (event.shiftKey ? exportOpenSuite() : persistProjectState().catch(() => undefined));
+    });
+    useEffect(() => {
+        const listener = (event: KeyboardEvent) => handleShortcut(event);
+        document.addEventListener('keydown', listener);
+        return () => document.removeEventListener('keydown', listener);
+    }, []);
+
     if (loading) {
         return <ModuleLoadingState label="Loading Spectral Panel Builder" theme={renderedTheme} />;
     }
@@ -1444,14 +1493,14 @@ const PanelBuilder = ({
     }
 
     return (
-        <div ref={panelRootRef} className={`panel-builder ${renderedTheme}`}>
+        <div inert={importing} aria-busy={importing} ref={panelRootRef} className={`panel-builder ${renderedTheme}`}>
             <header className="panel-topbar">
                 <div className="panel-title-group">
                     {!effectiveEmbedded && exitHandler && (
                         <button
                             type="button"
                             className="panel-back-button"
-                            onClick={() => void exitToPanelLibrary()}
+                            onClick={() => void exitToPanelLibrary().catch(() => undefined)}
                             aria-label="Open panel library"
                             title="Panel library"
                         >
@@ -1552,7 +1601,7 @@ const PanelBuilder = ({
                         type="file"
                         accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values"
                         className="hidden-file-input"
-                        onChange={event => void importPanelCsv(event.target.files?.[0] || null)}
+                        onChange={event => void importPanel(event.target.files?.[0] || null)}
                     />
                     <input
                         ref={projectInputRef}
@@ -1560,6 +1609,13 @@ const PanelBuilder = ({
                         accept=".openpanel.json,.json,application/json"
                         className="hidden-file-input"
                         onChange={event => void importProject(event.target.files?.[0] || null)}
+                    />
+                    <input
+                        ref={suiteInputRef}
+                        type="file"
+                        accept=".opensuite.json,.json,application/json"
+                        className="hidden-file-input"
+                        onChange={event => void importPanel(event.target.files?.[0] || null, true)}
                     />
                     <div className="file-action-groups" ref={fileActionsRef}>
                         <div className="file-action-menu">
@@ -1580,17 +1636,24 @@ const PanelBuilder = ({
                                 <div className="file-action-popout" role="menu" aria-label="Import options">
                                     <button type="button" role="menuitem" disabled={recoveryMode} onClick={() => {
                                         setFileMenu(null);
-                                        void choosePanelCsv();
+                                        void choosePanel();
                                     }}>
                                         <FileSpreadsheet size={17} />
-                                        <span><strong>Import panel</strong><small>CSV file</small></span>
+                                        Import panel CSV
+                                    </button>
+                                    <button type="button" role="menuitem" disabled={recoveryMode} onClick={() => {
+                                        setFileMenu(null);
+                                        void choosePanel(true);
+                                    }}>
+                                        <FileJson2 size={17} />
+                                        Import OpenSuite panel
                                     </button>
                                     <button type="button" role="menuitem" disabled={recoveryMode} onClick={() => {
                                         setFileMenu(null);
                                         void chooseProject();
                                     }}>
                                         <FileJson2 size={17} />
-                                        <span><strong>Import project</strong><small>OpenPanel JSON</small></span>
+                                        Import project
                                     </button>
                                 </div>
                             )}
@@ -1616,14 +1679,21 @@ const PanelBuilder = ({
                                         void exportPanelCsv();
                                     }}>
                                         <FileSpreadsheet size={17} />
-                                        <span><strong>Export panel</strong><small>CSV file</small></span>
+                                        Export panel CSV
+                                    </button>
+                                    <button type="button" role="menuitem" disabled={recoveryMode} onClick={() => {
+                                        setFileMenu(null);
+                                        void exportOpenSuite();
+                                    }}>
+                                        <FileJson2 size={17} />
+                                        Export OpenSuite panel
                                     </button>
                                     <button type="button" role="menuitem" disabled={recoveryMode} onClick={() => {
                                         setFileMenu(null);
                                         void exportProject();
                                     }}>
                                         <FileJson2 size={17} />
-                                        <span><strong>Export project</strong><small>OpenPanel JSON</small></span>
+                                        Export project
                                     </button>
                                 </div>
                             )}
@@ -1740,6 +1810,24 @@ const PanelBuilder = ({
                             <span><Plus size={16} /> Add fluorophore row</span>
                         </button>
                     </div>
+                    {!sidebarCollapsed && selected.length > 0 && compatibility && (
+                        <details className="panel-checks">
+                            <summary aria-live="polite">
+                                {compatibility.issues.length
+                                    ? `${compatibility.issues.length} panel issue${compatibility.issues.length === 1 ? '' : 's'}`
+                                    : 'Channel assignments'}
+                            </summary>
+                            <div>{selectedConfigurationLabel}</div>
+                            <ul>
+                                {compatibility.issues.map((issue, i) => <li key={i}>{issue}</li>)}
+                                {!compatibility.issues.length && compatibility.channels.map(channel => (
+                                    <li key={channel.id}>{channel.marker} · {channel.name}
+                                        {channel.name !== channel.fluorophore && ` · ${channel.fluorophore}`}
+                                    </li>
+                                ))}
+                            </ul>
+                        </details>
+                    )}
                     <div className="panel-sidebar-color-count" aria-live="polite">
                         ({selected.length} {selected.length === 1 ? 'color' : 'colors'})
                     </div>
@@ -1775,7 +1863,7 @@ const PanelBuilder = ({
                     colorByFluor={colorByFluor}
                     hoveredFluor={hoveredFluor}
                     theme={renderedTheme}
-                    error={[recoveryMode ? initialError : '', error, persistenceError].filter(Boolean).join('\n')}
+                    error={unique([recoveryMode ? initialError : '', error, persistenceError].filter(Boolean)).join('\n')}
                     readOnly={recoveryMode}
                     plotScale={plotScale}
                     onPlotScaleChange={setPlotScale}

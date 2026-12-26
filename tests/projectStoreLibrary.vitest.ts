@@ -107,3 +107,12 @@ describe('panel library fallback persistence', () => {
     })
   })
 })
+
+test('quota exhaustion leaves the prior fallback panel readable', async () => {
+  const panel = await createPanelProject('Original', state)
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new DOMException('Storage full', 'QuotaExceededError')
+  })
+  await expect(savePanelProject(panel.id, 'New', state)).rejects.toThrow('could not be persisted')
+  await expect(loadLastPanelProject()).resolves.toMatchObject({ name: 'Original', id: panel.id })
+})

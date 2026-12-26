@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 import React from 'react'
+import { createOpenPanelLifecycleReporter, OpenPanelHostProvider } from '../src/module/hostServices'
+import { createDefaultOpenPanelHostServices } from '../src/standalone/standaloneHost'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ProjectState } from '../src/projectStore'
 
 const mocks = vi.hoisted(() => ({
   buildPanelPayload: vi.fn(),
-  saveActiveProject: vi.fn(async () => undefined),
+  saveActiveProject: vi.fn<(state: ProjectState) => Promise<void>>().mockResolvedValue(undefined),
   savePanelProject: vi.fn(async () => undefined),
   alignWizardFluorophores: vi.fn((wizard: unknown) => wizard),
   serializeProject: vi.fn((state: unknown) => JSON.stringify(state)),
@@ -460,6 +462,7 @@ describe('PanelBuilder', () => {
     mocks.buildPanelPayload.mockRejectedValueOnce('wizard apply failed')
     fireEvent.click(screen.getByRole('button', { name: 'Apply padded wizard' }))
     await waitFor(() => expect(screen.getByText('Could not apply the panel recommendations.')).not.toBeNull())
+    expect(mocks.saveActiveProject).not.toHaveBeenCalled()
   })
 
   test('keeps the clear confirmation open while clearing is in flight', async () => {
@@ -934,10 +937,75 @@ describe('PanelBuilder', () => {
     appendPanelSlot(null, [], capacityError, appended)
     expect(appended).toHaveBeenNthCalledWith(1, ['A', ''])
     expect(appended).toHaveBeenNthCalledWith(2, [''])
-    expect(trimInitialPanel(['A', '', 'B'], { 0: 'CD3', 2: 'CD4' }, 2)).toEqual({
+    expect(trimInitialPanel(['A', '', 'B'], { 0: 'CD3', 2: 'CD4' }, 2)).toBeNull()
+    expect(trimInitialPanel(['A', '', ''], { 0: 'CD3' }, 2)).toEqual({
       slots: ['A', ''], markers: { 0: 'CD3' },
     })
     expect(trimInitialPanel(['A', 'B'], {}, 1)).toBeNull()
     expect(trimInitialPanel(['A'], {}, 2)).toBeNull()
   })
+})
+
+test('an earlier save cannot clear the embedded close guard for a newer edit', async () => {
+  const lifecycle = createOpenPanelLifecycleReporter({ mode: 'embedded' })
+  const services = createDefaultOpenPanelHostServices()
+  let finish!: () => void
+  const deferred = new Promise<void>(resolve => { finish = resolve })
+  mocks.saveActiveProject.mockImplementationOnce(() => deferred)
+  render(
+    <OpenPanelHostProvider services={services} lifecycle={lifecycle}>
+      <PanelBuilder embedded initialProject={project} />
+    </OpenPanelHostProvider>,
+  )
+  fireEvent.click(await screen.findByText('Mock marker'))
+  await waitFor(() => expect(lifecycle.getState().persistenceInFlight).toBe(true))
+  fireEvent.click(screen.getByText('Mock unique marker'))
+  finish()
+  await waitFor(() => expect(lifecycle.getState().persistenceInFlight).toBe(false))
+  expect(lifecycle.getState().dirty).toBe(true)
+  await waitFor(() => expect(lifecycle.getState().dirty).toBe(false))
+})
+
+test('clearing an OpenGate return releases the close guard on the first save', async () => {
+  const lifecycle = createOpenPanelLifecycleReporter({ mode: 'embedded' })
+  render(
+    <OpenPanelHostProvider services={createDefaultOpenPanelHostServices()} lifecycle={lifecycle}>
+      <PanelBuilder embedded initialProject={{ ...project, viaOpenGate: true }} />
+    </OpenPanelHostProvider>,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: 'Clear project panel' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Clear panel' }))
+  await waitFor(() => expect(mocks.saveActiveProject).toHaveBeenCalledTimes(1))
+  await waitFor(() => expect(lifecycle.getState()).toMatchObject({ dirty: false, persistenceInFlight: false }))
+  expect(mocks.saveActiveProject).toHaveBeenCalledTimes(1)
+  expect(mocks.saveActiveProject).toHaveBeenCalledWith(expect.not.objectContaining({ viaOpenGate: expect.anything() }))
+})
+
+test.each(['remove', 'wizard', 'import'])('%s saves the same state as the editor on its first write', async (action) => {
+  const lifecycle = createOpenPanelLifecycleReporter({ mode: 'embedded' })
+  render(
+    <OpenPanelHostProvider services={createDefaultOpenPanelHostServices()} lifecycle={lifecycle}>
+      <PanelBuilder embedded initialProject={{ ...project, viaOpenGate: true }} />
+    </OpenPanelHostProvider>,
+  )
+  await screen.findByTestId('mock-visualizations')
+  if (action === 'remove') {
+    fireEvent.click(screen.getAllByRole('button', { name: 'Remove fluorophore row' })[0])
+  } else if (action === 'wizard') {
+    fireEvent.click(screen.getByRole('button', { name: 'Open panel wizard' }))
+    fireEvent.click(await screen.findByText('Change wizard'))
+    fireEvent.click(screen.getByText('Apply recommended wizard'))
+  } else {
+    mocks.parseProject.mockReturnValueOnce({ viaOpenGate: true, ...project, slots: ['B'] })
+    mocks.openTextFile.mockResolvedValueOnce(fileWithText('{}'))
+    fireEvent.click(screen.getByRole('button', { name: 'Import' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /Import project/ }))
+  }
+  await waitFor(() => expect(mocks.saveActiveProject).toHaveBeenCalledTimes(1))
+  await waitFor(() => expect(lifecycle.getState()).toMatchObject({ dirty: false, persistenceInFlight: false }))
+  expect(mocks.saveActiveProject).toHaveBeenCalledTimes(1)
+  const [saved] = mocks.saveActiveProject.mock.calls[0]
+  expect(saved.viaOpenGate).toBe(true)
+  expect(saved.cytometerPanels.aurora).toMatchObject({ slots: saved.slots, markers: saved.markers, wizard: saved.wizard })
+  if (action === 'wizard') expect(saved.wizard?.markers[0].currentFluorophore).toBe('B')
 })
