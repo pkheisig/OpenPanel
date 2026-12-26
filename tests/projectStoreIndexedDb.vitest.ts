@@ -5,6 +5,10 @@ const fakeDb = vi.hoisted(() => {
   const records = new Map<string, unknown>()
   return {
     records,
+    transaction: vi.fn(() => ({
+      done: Promise.resolve(),
+      store: { put: async (value: unknown, key: string) => { records.set(key, value) } },
+    })),
     get: vi.fn(async (_store: string, key: string) => records.get(key)),
     put: vi.fn(async (_store: string, value: unknown, key: string) => { records.set(key, value); return key }),
     getAllKeys: vi.fn(async () => [...records.keys()]),

@@ -99,6 +99,7 @@ export type OpenPanelProject = {
   wizard: WizardProjectState | null
   cytometerPanels: Record<string, CytometerPanelState>
   provenance?: OpenSuiteProvenance
+  viaOpenGate?: boolean
 }
 
 export type ProjectState = Omit<OpenPanelProject, 'kind' | 'version' | 'savedAt'>
@@ -122,7 +123,7 @@ const PANEL_KEY_PREFIX = 'panel:'
 const PANEL_LIBRARY_STORAGE_KEY = 'openpanel.panel-library.v1'
 const ACTIVE_PANEL_ID_STORAGE_KEY = 'openpanel.active-panel-id'
 
-function database() {
+async function database() {
   return openDB(DATABASE_NAME, DATABASE_VERSION, {
     upgrade(db) {
       if (!db.objectStoreNames.contains(PROJECT_STORE)) db.createObjectStore(PROJECT_STORE)
@@ -712,6 +713,7 @@ function normalizeState(
       : DEFAULT_PLOT_SCALE,
     plotScaleMode: 'fit-width',
     wizard: activePanel.wizard,
+    ...(value.viaOpenGate === true ? { viaOpenGate: true } : {}),
     cytometerPanels,
     ...(provenance ? { provenance } : {}),
   }
@@ -1120,6 +1122,25 @@ export function setActivePanelProject(id: string): void {
   writeLocalStorage(ACTIVE_PANEL_ID_STORAGE_KEY, id)
 }
 
+async function storeActivePanel(panel: StoredPanelProject, serializedState: string) {
+  const db = await database().catch(() => null)
+  if (!db) {
+    // The fallback library is authoritative. A full disk must not turn a successful
+    // library write into an apparent failure just because the legacy copy won't fit.
+    writeFallbackLibrary([panel, ...fallbackLibrary().filter(candidate => candidate.id !== panel.id)])
+    writeLocalStorage(LEGACY_STORAGE_KEY, serializedState)
+    return
+  }
+  // Both records must commit together. Never redirect a failed transaction to
+  // localStorage where the next IndexedDB read would silently hide the new edit.
+  const transaction = db.transaction(PROJECT_STORE, 'readwrite')
+  await Promise.all([
+    transaction.done,
+    transaction.store.put(panel, PANEL_KEY_PREFIX + panel.id),
+    transaction.store.put(panel.state, ACTIVE_PROJECT_KEY),
+  ])
+}
+
 export async function createPanelProject(
   name: string,
   state: ProjectState,
@@ -1135,16 +1156,7 @@ export async function createPanelProject(
     updatedAt: now,
     state: projectStateFromSerialized(serializedState),
   }
-  try {
-    const db = await database()
-    await db.put(PROJECT_STORE, panel, `${PANEL_KEY_PREFIX}${panel.id}`)
-    await db.put(PROJECT_STORE, panel.state, ACTIVE_PROJECT_KEY)
-  } catch {
-    writeFallbackLibrary([panel, ...fallbackLibrary().filter((candidate) => candidate.id !== panel.id)])
-    if (!writeLocalStorage(LEGACY_STORAGE_KEY, serializedState)) {
-      throw new Error('OpenPanel active project could not be persisted in local storage.')
-    }
-  }
+  await storeActivePanel(panel, serializedState)
   setActivePanelProject(panel.id)
   return panel
 }
@@ -1168,16 +1180,7 @@ export async function savePanelProject(
     archivedAt: existing?.archivedAt,
     state: projectStateFromSerialized(serializedState),
   }
-  try {
-    const db = await database()
-    await db.put(PROJECT_STORE, panel, `${PANEL_KEY_PREFIX}${id}`)
-    await db.put(PROJECT_STORE, panel.state, ACTIVE_PROJECT_KEY)
-  } catch {
-    writeFallbackLibrary([panel, ...fallbackLibrary().filter((candidate) => candidate.id !== id)])
-    if (!writeLocalStorage(LEGACY_STORAGE_KEY, serializedState)) {
-      throw new Error('OpenPanel active project could not be persisted in local storage.')
-    }
-  }
+  await storeActivePanel(panel, serializedState)
   setActivePanelProject(id)
   return panel
 }

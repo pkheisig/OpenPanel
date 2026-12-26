@@ -56,6 +56,16 @@ must not resolve a mutable branch or a local checkout for a release.
 - Older `.openpanel.json` projects and the previous `gui_state` JSON format remain importable.
 - PDF overview reports are generated locally and include panel metadata, complexity, similarity, and instrument-response signatures.
 
+### Exchange a panel with Spectreasy or OpenGate
+
+In the editor, enter a marker for each selected fluorophore. Expand **Panel issues** or **Channel assignments** below the fluorophore list to check the configuration. Choose **Export → Export OpenSuite panel** to download a local `.opensuite.json` file. Spectreasy uses the file for mapping and OpenGate uses it for channel naming.
+
+For conventional instruments, the exported channel name is the peak detector. Two fluorophores assigned to the same detector block export. For spectral instruments, the channel name is the unmixed fluorophore. Spectral components can share a peak detector. The checks use bundled responses, including estimates for conventional instruments. They cannot establish compensation quality or predict spreading error.
+
+Choose **Import → Import OpenSuite panel** in the matching instrument configuration to restore the assignments. OpenPanel accepts its own v1 panel profile and OpenGate returns of that profile. It checks the source, reference, channel IDs and names before replacing the current panel. Use Undo to restore the previous assignments. Export a full project to retain other workspaces and wizard settings.
+
+In the standalone editor, use Cmd or Ctrl with Z to undo, Shift+Z to redo, S to save locally, O to open a project, Shift+O to import a panel and Shift+S to export it. Text fields keep native undo and redo.
+
 ## Run locally
 
 Node.js 22 and npm are recommended.
@@ -73,6 +83,8 @@ Vite serves OpenPanel at `http://127.0.0.1:5174/OpenPanel/`. Run the full valida
 npx playwright install chromium
 npm run check
 ```
+
+Run `npm run test:performance` to rebuild and check build time, output size and the Chromium editor budget. The browser test opens 36 synthetic assignments, cycles through views, imports 35 assignments, undoes the import and measures heap, transfer and storage. Run `npx vitest run tests/enginePerformance.vitest.ts --maxWorkers=1` for the synthetic detector lookup and configuration checks. Timings depend on the machine.
 
 ## Browser support and deployment
 

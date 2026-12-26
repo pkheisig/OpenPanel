@@ -566,6 +566,7 @@ export const PanelVisualizations = memo(function PanelVisualizations({
                                                     <input
                                                         key={entry.slotIndex}
                                                         className="matrix-marker-input"
+                                                        aria-label={`Marker for ${entry.fluor}`}
                                                         value={entry.marker}
                                                         placeholder="Marker"
                                                         disabled={readOnly}

@@ -1772,3 +1772,121 @@ test('reopens the complete application offline after the first load', async ({ p
     await context.setOffline(false)
   }
 })
+
+for (const theme of ['Light', 'Dark'] as const) {
+  test(`OpenSuite panel exchange in ${theme}`, async ({ page }) => {
+    const { readFile } = await import('node:fs/promises')
+    const fixture = 'tests/fixtures/panel.opensuite.json'
+    const expected = JSON.parse(await readFile(fixture, 'utf8'))
+    await page.goto(APP_PATH)
+    await openEmptyPanel(page)
+    await chooseAppearance(page, theme)
+    await expect(page.locator('.panel-builder')).toHaveClass(new RegExp(theme.toLowerCase()))
+    const choose = page.waitForEvent('filechooser')
+    await page.getByRole('button', { name: 'Import', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Import OpenSuite panel' }).click()
+    await (await choose).setFiles(fixture)
+    const marker = page.getByLabel('Marker for Alexa Fluor 488', { exact: true })
+    await expect(marker).toHaveValue('Marker A')
+    const checks = page.locator('.panel-checks')
+    await checks.locator('summary').click()
+    await expect(checks).toContainText('Marker B · Alexa Fluor 647')
+    await marker.fill('')
+    await expect(checks).toContainText('Missing marker · Alexa Fluor 488')
+    await page.getByRole('button', { name: 'Export', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Export OpenSuite panel' }).click()
+    await expect(page.locator('.error-state')).toContainText('Missing marker')
+    await page.keyboard.press('Control+z')
+    await expect(marker).toHaveValue('Marker A')
+    await page.keyboard.press('Control+Shift+z')
+    await expect(marker).toHaveValue('')
+    await page.keyboard.press('Control+z')
+    await page.getByRole('button', { name: 'Export', exact: true }).click()
+    const menu = page.getByRole('menu', { name: 'Export options' })
+    await expect(menu.getByRole('menuitem')).toHaveCount(3)
+    expect(await menu.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth)).toBe(true)
+    if (process.env.PANEL_QA_DIR) await page.screenshot({ path: process.env.PANEL_QA_DIR + '/' + theme + '.png' })
+    const download = page.waitForEvent('download')
+    await page.getByRole('menuitem', { name: 'Export OpenSuite panel' }).click()
+    const file = await download
+    expect(file.suggestedFilename()).toMatch(/\.opensuite\.json$/)
+    expect(JSON.parse(await readFile(await file.path(), 'utf8'))).toEqual(expected)
+    if (process.env.PANEL_QA_DIR) await file.saveAs(process.env.PANEL_QA_DIR + '/OpenPanel-panel.opensuite.json')
+    await page.locator('input[accept^=".opensuite"]').setInputFiles({
+      name: 'bad.opensuite.json', mimeType: 'application/json', buffer: Buffer.from('{'),
+    })
+    await expect(page.locator('.error-state')).toContainText('Invalid OpenSuite JSON')
+    await expect(marker).toHaveValue('Marker A')
+    await page.keyboard.press('Control+s')
+    await page.reload()
+    await expect(marker).toHaveValue('Marker A')
+  })
+}
+
+test('interrupted reads and aborted storage transactions preserve the last panel', async ({ page }) => {
+  await page.goto(APP_PATH)
+  await openEmptyPanel(page)
+  await selectFluorophore(page, 0, 'APC')
+  await page.getByLabel('Marker for APC', { exact: true }).fill('Original')
+  await page.getByRole('button', { name: 'Open panel library' }).click()
+  await page.getByRole('button', { name: 'Open Panel 1' }).click()
+  const original = page.getByLabel('Marker for APC', { exact: true })
+  await expect(original).toHaveValue('Original')
+  const input = page.locator('input[accept^=".opensuite"]')
+  await page.evaluate(() => {
+    Blob.prototype.arrayBuffer = () => Promise.reject(new DOMException('Read interrupted', 'AbortError'))
+  })
+  await input.setInputFiles('tests/fixtures/panel.opensuite.json')
+  await expect(page.locator('.error-state')).toContainText('Read interrupted')
+  await expect(original).toHaveValue('Original')
+  await page.reload()
+  await expect(original).toHaveValue('Original')
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put
+    IDBObjectStore.prototype.put = function (value, key) {
+      const request = put.call(this, value, key)
+      if (key === 'active' && value.markers?.[0] === 'Marker A') this.transaction.abort()
+      return request
+    }
+  })
+  await input.setInputFiles('tests/fixtures/panel.opensuite.json')
+  await expect(page.locator('.error-state')).toBeVisible()
+  await expect(original).toHaveValue('Original')
+  expect(await page.evaluate(() => localStorage.getItem('openpanel.panel-library.v1'))).toBeNull()
+  await page.reload()
+  await expect(original).toHaveValue('Original')
+})
+
+test('OpenGate return survives reload and re-export', async ({ page }) => {
+  const { readFile } = await import('node:fs/promises')
+  const file = 'tests/fixtures/returned.opensuite.json'
+  const original = JSON.parse(await readFile(file, 'utf8'))
+  await page.goto(APP_PATH)
+  await openEmptyPanel(page)
+  const chooser = page.waitForEvent('filechooser')
+  await page.keyboard.press('Control+Shift+o')
+  await (await chooser).setFiles(file)
+  await expect(page.getByLabel('Marker for Alexa Fluor 488')).toHaveValue('Marker A')
+  await page.reload()
+  await expect(page.getByLabel('Marker for Alexa Fluor 647')).toHaveValue('Marker B')
+  const download = page.waitForEvent('download')
+  await page.keyboard.press('Control+Shift+s')
+  const result = JSON.parse(await readFile(await (await download).path(), 'utf8'))
+  expect(result).toEqual({ ...original, source: 'OpenPanel', provenance: { ...original.provenance, via: 'OpenGate' } })
+})
+
+test('conventional detector conflicts block the handoff and identify both assignments', async ({ page }) => {
+  await page.goto(APP_PATH)
+  await openEmptyPanel(page, 'BD LSRFortessa', 'BD LSRFortessa 3L: V/B/R')
+  await page.locator('input[accept^=".csv"]').setInputFiles({
+    name: 'collision.csv', mimeType: 'text/csv',
+    buffer: Buffer.from('Marker,Fluorophore\nA,FITC\nB,GFP'),
+  })
+  const checks = page.locator('.panel-checks')
+  await checks.locator('summary').click()
+  await expect(checks).toContainText('525/50-B-A shared by FITC and GFP')
+  await page.keyboard.press('Control+Shift+s')
+  await expect(page.locator('.error-state')).toContainText('525/50-B-A shared by FITC and GFP')
+  await page.keyboard.press('Control+z')
+  await expect(page.locator('.panel-sidebar-color-count')).toHaveText('(0 colors)')
+})

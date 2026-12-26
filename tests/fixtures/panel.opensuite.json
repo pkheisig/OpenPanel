@@ -1,0 +1,22 @@
+{
+  "format": "opensuite",
+  "version": 1,
+  "source": "OpenPanel",
+  "kind": "panel",
+  "provenance": {
+    "instrument": "Cytek Aurora",
+    "cytometer": "aurora",
+    "configuration": "5l_uv_v_b_yg_r",
+    "mode": "spectral",
+    "response": "measured_full_spectrum",
+    "reference": "aurora_spectra.csv",
+    "version": "response-provenance-v1"
+  },
+  "payload": {
+    "instrument": "Aurora 5L: UV/V/B/YG/R",
+    "channels": [
+      {"id": "alexafluor488", "name": "Alexa Fluor 488", "marker": "Marker A", "fluorophore": "Alexa Fluor 488"},
+      {"id": "alexafluor647", "name": "Alexa Fluor 647", "marker": "Marker B", "fluorophore": "Alexa Fluor 647"}
+    ]
+  }
+}

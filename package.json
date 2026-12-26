@@ -21,7 +21,8 @@
     "test:coverage": "vitest run --config vitest.config.ts --coverage",
     "test:e2e": "playwright test",
     "check": "npm run lint && npm test && npm run build && npm run build:module && npm run test:module && npm run test:e2e",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:performance": "node scripts/check-panel-performance.mjs"
   },
   "dependencies": {
     "idb": "^8.0.3",

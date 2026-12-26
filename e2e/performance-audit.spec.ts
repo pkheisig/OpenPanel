@@ -47,6 +47,14 @@ test('audit editor interaction rendering', async ({ page }) => {
 
   await page.goto('/OpenPanel/')
   await page.getByLabel('Panel name').waitFor()
+  await expect(page.locator('.panel-sidebar-color-count')).toHaveText('(36 colors)')
+  const session = await page.context().newCDPSession(page)
+  const usedHeap = async () => {
+    await session.send('HeapProfiler.collectGarbage')
+    return (await session.send('Runtime.getHeapUsage')).usedSize
+  }
+  const startup = await page.evaluate(() => performance.now())
+  const heap = await usedHeap()
   const initialNodes = await page.locator('*').count()
   const measureTab = async (label: string) => page.evaluate(async (tabLabel) => {
     const button = Array.from(document.querySelectorAll<HTMLButtonElement>('.tab-button'))
@@ -86,6 +94,39 @@ test('audit editor interaction rendering', async ({ page }) => {
   }
   expect(result.spectra.nodes).toBeLessThan(2_500)
   expect(result.spectra.svgNodes).toBeLessThan(2_000)
+
+  for (let cycle = 0; cycle < 8; cycle++) {
+    await measureTab('SIMILARITY')
+    await measureTab('PANEL')
+  }
+  const start = await page.evaluate(() => performance.now())
+  await page.locator('input[accept^=".csv"]').setInputFiles({
+    name: 'synthetic.csv', mimeType: 'text/csv',
+    buffer: Buffer.from(['Marker,Fluorophore', ...slots.slice(1).map((name, i) => `M${i},${name}`)].join('\n')),
+  })
+  await expect(page.locator('.panel-sidebar-color-count')).toHaveText('(35 colors)')
+  const importMs = await page.evaluate(() => performance.now()) - start
+  await page.getByRole('button', { name: 'Undo last edit' }).click()
+  await expect(page.locator('.panel-sidebar-color-count')).toHaveText('(36 colors)')
+  const retained = await usedHeap() - heap
+  const resources = await page.evaluate(async () => {
+    const requests = performance.getEntriesByType('resource') as PerformanceResourceTiming[]
+    return {
+      requests: requests.length,
+      external: requests.filter(r => new URL(r.name).origin !== location.origin).length,
+      bytes: requests.reduce((sum, entry) => sum + entry.transferSize, 0),
+      storage: (await navigator.storage.estimate()).usage ?? 0,
+    }
+  })
+  console.log('PANEL_BUDGET', { startup, heap, importMs, retained, ...resources })
+  expect(startup).toBeLessThan(8000)
+  expect(importMs).toBeLessThan(3000)
+  expect(heap).toBeLessThan(96 * 1024 ** 2)
+  expect(retained).toBeLessThan(24 * 1024 ** 2)
+  expect(resources.external).toBe(0)
+  expect(resources.bytes).toBeLessThan(8 * 1024 ** 2)
+  expect(resources.storage).toBeLessThan(16 * 1024 ** 2)
+  expect(result.similarity.duration).toBeLessThan(1500)
 
   const wizardButton = page.getByRole('button', { name: 'Open panel wizard' })
   await wizardButton.hover()

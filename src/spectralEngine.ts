@@ -744,10 +744,23 @@ let activeAssetResolver: OpenPanelAssetResolver = defaultAssetResolver
 let dictionaryInitialization: Promise<void> | null = null
 const libraries = new Map<CytometerId, SpectralLibrary>()
 const libraryInitializations = new Map<CytometerId, Promise<void>>()
+type IndexedDictionaryRow = {
+  row: CsvRow
+  index: number
+}
+
+type ScopeDictionaryIndex = {
+  rows: CsvRow[]
+  firstByDetectorKey: Map<string, IndexedDictionaryRow>
+  allByDetectorKey: Map<string, CsvRow[]>
+}
+
 let cytometerDictionary: CsvRow[] = []
 let fluorophoreDictionary: CsvRow[] = []
 let conventionalDetectorDictionary: CsvRow[] = []
 let conventionalFluorophoreEstimateDictionary: CsvRow[] = []
+let spectralDictionaryIndexByScope = new Map<string, ScopeDictionaryIndex>()
+let conventionalDictionaryIndexByScope = new Map<string, ScopeDictionaryIndex>()
 const configurationBases = new Map<string, PanelConfigurationBase>()
 const panelPayloadCache = new Map<string, PanelPayload>()
 const MAX_PANEL_PAYLOAD_CACHE = 32
@@ -1223,22 +1236,62 @@ function validateCytometerDictionary(
   validatePinnedSnapshot(filename, rows, options, 'cytometer detector laser assignments')
 }
 
+function buildScopeDictionaryIndex(rows: CsvRow[]): Map<string, ScopeDictionaryIndex> {
+  const byScope = new Map<string, ScopeDictionaryIndex>()
+  for (let index = 0; index < rows.length; index += 1) {
+    const row = rows[index]!
+    const scope = runtimeCytometerScope(row.cytometer)
+    let entry = byScope.get(scope)
+    if (!entry) {
+      entry = {
+        rows: [],
+        firstByDetectorKey: new Map(),
+        allByDetectorKey: new Map(),
+      }
+      byScope.set(scope, entry)
+    }
+    entry.rows.push(row)
+    const keys = detectorKeys(dictionaryText(row.detector))
+    for (let keyIndex = 0; keyIndex < keys.length; keyIndex += 1) {
+      const key = keys[keyIndex]!
+      if (!entry.firstByDetectorKey.has(key)) {
+        entry.firstByDetectorKey.set(key, { row, index })
+      }
+      let bucket = entry.allByDetectorKey.get(key)
+      if (!bucket) {
+        bucket = []
+        entry.allByDetectorKey.set(key, bucket)
+      }
+      bucket.push(row)
+    }
+  }
+  return byScope
+}
+
 function validateSpectralDetectorMetadata(filename: string, rows: string[][]): void {
   const entry = (Object.entries(LIBRARY_FILES) as Array<[CytometerId, string | undefined]>)
     .find(([, source]) => source === filename)
   if (!entry) return
   const [cytometer] = entry
-  const scope = runtimeCytometerScope(cytometer)
-  const dictionaryRows = cytometerDictionary.filter((row) => runtimeCytometerScope(rowValue(row, 'cytometer')) === scope)
+  const scopeIndex = spectralDictionaryIndexByScope.get(runtimeCytometerScope(cytometer))
   const detectors = (rows[0] ?? []).slice(1)
   detectors.forEach((detector) => {
-    const matches = dictionaryRows.filter((row) => detectorNamesMatch(rowValue(row, 'detector'), detector))
-    if (matches.length === 0) {
+    const matchedRows = new Set<CsvRow>()
+    if (scopeIndex) {
+      const keys = detectorKeys(detector)
+      for (let i = 0; i < keys.length; i += 1) {
+        const bucket = scopeIndex.allByDetectorKey.get(keys[i]!)
+        if (!bucket) continue
+        for (let j = 0; j < bucket.length; j += 1) matchedRows.add(bucket[j]!)
+      }
+    }
+    if (matchedRows.size === 0) {
       validationError(filename, `detector column '${detector}' has no matching cytometer dictionary metadata.`)
     }
-    const metadata = new Set(matches.map((row) => (
-      `${normalizeLaserName(rowValue(row, 'laser'))}\u0000${rowValue(row, 'description')}`
-    )))
+    const metadata = new Set<string>()
+    matchedRows.forEach((row) => {
+      metadata.add(`${normalizeLaserName(rowValue(row, 'laser'))}\u0000${rowValue(row, 'description')}`)
+    })
     if (metadata.size !== 1) {
       validationError(filename, `detector column '${detector}' has conflicting cytometer dictionary metadata.`)
     }
@@ -1451,11 +1504,6 @@ function detectorSetContains(actual: Set<string>, expected: string): boolean {
   return detectorKeys(expected).some((key) => actual.has(key))
 }
 
-function detectorNamesMatch(left: string, right: string): boolean {
-  const rightKeys = new Set(detectorKeys(right))
-  return detectorKeys(left).some((key) => rightKeys.has(key))
-}
-
 function validateConventionalConfigurationCoverage(
   filename: string,
   records: CsvRow[],
@@ -1468,12 +1516,20 @@ function validateConventionalConfigurationCoverage(
       `expected ${PINNED_CONVENTIONAL_DETECTOR_ROW_COUNT} rows for the pinned complete conventional detector bundle, received ${records.length}.`,
     )
   }
+  const recordsByScope = new Map<string, Array<{ row: CsvRow; index: number }>>()
+  records.forEach((row, index) => {
+    const scope = runtimeCytometerScope(rowValue(row, 'cytometer'))
+    let list = recordsByScope.get(scope)
+    if (!list) {
+      list = []
+      recordsByScope.set(scope, list)
+    }
+    list.push({ row, index })
+  })
   Object.entries(CONFIGURATIONS).forEach(([cytometer, configurations]) => {
     if (!CONVENTIONAL_CYTOMETERS.has(cytometer as CytometerId)) return
     const cytometerKey = runtimeCytometerScope(cytometer)
-    const scopedRows = records.flatMap((row, index) => (
-      runtimeCytometerScope(rowValue(row, 'cytometer')) === cytometerKey ? [{ row, index }] : []
-    ))
+    const scopedRows = recordsByScope.get(cytometerKey) ?? []
     if (scopedRows.length === 0) {
       if (looksLikeFullBundle) {
         validationError(filename, `is missing pinned cytometer scope '${cytometer}'.`)
@@ -1490,9 +1546,24 @@ function validateConventionalConfigurationCoverage(
       ...configurationByKey.keys(),
       ...(sharedConfigurationKey ? [sharedConfigurationKey] : []),
     ])
-    const sharedExpectedDetectors = sharedConfigurationKey
-      ? Array.from(new Set(configurations.flatMap((configuration) => CONFIGURATION_DETECTORS[configuration.id] ?? [])))
-      : []
+    const expectedDetectorKeySets = new Map<string, Set<string>>()
+    configurations.forEach((configuration) => {
+      const expected = CONFIGURATION_DETECTORS[configuration.id]
+      if (expected) {
+        expectedDetectorKeySets.set(
+          normalizeToken(configuration.id),
+          new Set(expected.flatMap((detector) => detectorKeys(detector))),
+        )
+      }
+    })
+    const sharedExpectedDetectorKeySet = sharedConfigurationKey
+      ? new Set(
+        configurations
+          .flatMap((configuration) => CONFIGURATION_DETECTORS[configuration.id] ?? [])
+          .flatMap((detector) => detectorKeys(detector)),
+      )
+      : undefined
+    const availableByConfigKey = new Map<string, Set<string>>()
 
     scopedRows.forEach(({ row, index }) => {
       const configurationKey = normalizeToken(rowValue(row, 'configuration'))
@@ -1501,32 +1572,35 @@ function validateConventionalConfigurationCoverage(
       }
       if (rowValue(row, 'is_scatter').toUpperCase() === 'TRUE') return
       const configuration = configurationByKey.get(configurationKey)
-      const expectedDetectors = configuration
-        ? CONFIGURATION_DETECTORS[configuration.id]
+      const expectedKeySet = configuration
+        ? expectedDetectorKeySets.get(configurationKey)
         : configurationKey === sharedConfigurationKey
-          ? sharedExpectedDetectors
+          ? sharedExpectedDetectorKeySet
           : undefined
-      if (!expectedDetectors || !detectorSetContains(new Set(expectedDetectors.flatMap((detector) => detectorKeys(detector))), rowValue(row, 'detector'))) {
+      const rowDetectorKeys = detectorKeys(rowValue(row, 'detector'))
+      if (!expectedKeySet || !rowDetectorKeys.some((key) => expectedKeySet.has(key))) {
         validationError(filename, `row ${rowNumber(index)} detector '${rowValue(row, 'detector')}' is not part of the pinned detector set for configuration '${rowValue(row, 'configuration')}'.`)
       }
+      let available = availableByConfigKey.get(configurationKey)
+      if (!available) {
+        available = new Set<string>()
+        availableByConfigKey.set(configurationKey, available)
+      }
+      rowDetectorKeys.forEach((key) => available.add(key))
     })
 
+    const sharedAvailable = sharedConfigurationKey ? availableByConfigKey.get(sharedConfigurationKey) : undefined
     configurations.forEach((configuration) => {
       const expectedDetectors = CONFIGURATION_DETECTORS[configuration.id]
       if (!expectedDetectors) {
         validationError(filename, `configuration '${configuration.id}' has no pinned detector set.`)
       }
       const configurationKey = normalizeToken(configuration.id)
-      const available = new Set(
-        scopedRows
-          .filter(({ row }) => (
-            rowValue(row, 'is_scatter').toUpperCase() !== 'TRUE'
-            && (normalizeToken(rowValue(row, 'configuration')) === configurationKey
-              || normalizeToken(rowValue(row, 'configuration')) === sharedConfigurationKey)
-          ))
-          .flatMap(({ row }) => detectorKeys(rowValue(row, 'detector'))),
-      )
-      const missing = expectedDetectors.filter((detector) => !detectorSetContains(available, detector))
+      const configAvailable = availableByConfigKey.get(configurationKey)
+      const missing = expectedDetectors.filter((detector) => !(
+        (configAvailable && detectorSetContains(configAvailable, detector))
+        || (sharedAvailable && detectorSetContains(sharedAvailable, detector))
+      ))
       if (missing.length > 0) {
         validationError(filename, `configuration '${configuration.id}' is missing pinned detector coverage [${missing.join(', ')}].`)
       }
@@ -1812,6 +1886,8 @@ function initializeDictionaries(assetResolver?: OpenPanelAssetResolver): Promise
     fluorophoreDictionary = rowsToObjects(fluorophores)
     conventionalDetectorDictionary = rowsToObjects(conventionalDetectors)
     conventionalFluorophoreEstimateDictionary = rowsToObjects(conventionalEstimates)
+    spectralDictionaryIndexByScope = buildScopeDictionaryIndex(cytometerDictionary)
+    conventionalDictionaryIndexByScope = buildScopeDictionaryIndex(conventionalDetectorDictionary)
     validateConventionalCommonFluorophores()
     validateConventionalEstimateReferences()
   })
@@ -1979,27 +2055,29 @@ export function resolveConfiguration(cytometer: unknown, value?: unknown): strin
   return resolveKnownConfigurationId(id, value) ?? CONFIGURATIONS[id][0].id
 }
 
-function dictionaryCandidates(cytometer: CytometerId): CsvRow[] {
-  const ids = cytometer === 'discover'
-    ? new Set(['discover', 'discover_s8', 'discover_a8'])
-    : cytometer === 'symphony'
-      ? new Set(['symphony', 'a5se'])
-      : new Set([cytometer])
-  if (CONVENTIONAL_CYTOMETERS.has(cytometer)) {
-    const scope = runtimeCytometerScope(cytometer)
-    return conventionalDetectorDictionary.filter((row) => runtimeCytometerScope(row.cytometer) === scope)
-  }
-  const scopes = new Set(Array.from(ids, (id) => runtimeCytometerScope(id)))
-  return cytometerDictionary.filter((row) => scopes.has(runtimeCytometerScope(row.cytometer)))
+function scopeDictionaryIndex(cytometer: CytometerId): ScopeDictionaryIndex | undefined {
+  const scope = runtimeCytometerScope(cytometer)
+  return CONVENTIONAL_CYTOMETERS.has(cytometer)
+    ? conventionalDictionaryIndexByScope.get(scope)
+    : spectralDictionaryIndexByScope.get(scope)
 }
 
 function matchingDictionaryRow(cytometer: CytometerId, detector: string): CsvRow | undefined {
-  const requested = new Set(detectorKeys(detector))
-  return dictionaryCandidates(cytometer).find((row) => detectorKeys(dictionaryText(row.detector)).some((key) => requested.has(key)))
+  const scopeIndex = scopeDictionaryIndex(cytometer)
+  if (!scopeIndex) return undefined
+  const keys = detectorKeys(detector)
+  let best: IndexedDictionaryRow | undefined
+  for (let i = 0; i < keys.length; i += 1) {
+    const match = scopeIndex.firstByDetectorKey.get(keys[i]!)
+    if (match && (!best || match.index < best.index)) {
+      best = match
+    }
+  }
+  return best?.row
 }
 
-export function detectorLaser(cytometer: CytometerId, detector: string): string {
-  const dictionaryLaser = matchingDictionaryRow(cytometer, detector)?.laser
+function detectorLaserFromRow(row: CsvRow | undefined, detector: string): string {
+  const dictionaryLaser = row?.laser
   if (dictionaryLaser) return normalizeLaserName(dictionaryLaser)
   if (/^320/i.test(detector)) return 'DeepUV'
   if (/^(UV|355)/i.test(detector)) return 'UV'
@@ -2009,6 +2087,10 @@ export function detectorLaser(cytometer: CytometerId, detector: string): string 
   if (/^(R|637|640)/i.test(detector)) return 'Red'
   if (/^(IR|808|781)/i.test(detector)) return 'IR'
   return 'Other'
+}
+
+export function detectorLaser(cytometer: CytometerId, detector: string): string {
+  return detectorLaserFromRow(matchingDictionaryRow(cytometer, detector), detector)
 }
 
 const AURORA_EMISSIONS: Record<string, number[]> = {
@@ -2027,8 +2109,13 @@ export function id7000Emission(detector: string): number | null {
   return startEmission[match[1]] + (Number(match[2]) - startChannel[match[1]]) * 15
 }
 
-export function detectorEmission(cytometer: CytometerId, detector: string): number {
-  const description = matchingDictionaryRow(cytometer, detector)?.description ?? ''
+function detectorEmissionFromRow(
+  cytometer: CytometerId,
+  row: CsvRow | undefined,
+  detector: string,
+  resolvedLaser?: string,
+): number {
+  const description = row?.description ?? ''
   const descriptionMatch = description.match(/(\d{3})(?=\/|\/LP|-A)/)
   if (descriptionMatch) return Number(descriptionMatch[1])
   const longpassDescription = description.match(/(\d{3})\s*LP\b/i)
@@ -2051,7 +2138,7 @@ export function detectorEmission(cytometer: CytometerId, detector: string): numb
     if (emission) return emission
   }
 
-  const laser = detectorLaser(cytometer, detector)
+  const laser = resolvedLaser ?? detectorLaserFromRow(row, detector)
   const offset = Number(detector.match(/(\d+)(?=(?:-A)?$)/)?.[1] ?? 1)
   const starts: Record<string, number> = {
     DeepUV: 350,
@@ -2066,6 +2153,10 @@ export function detectorEmission(cytometer: CytometerId, detector: string): numb
   return (starts[laser] ?? starts.Other) + (offset - 1) * 15
 }
 
+export function detectorEmission(cytometer: CytometerId, detector: string): number {
+  return detectorEmissionFromRow(cytometer, matchingDictionaryRow(cytometer, detector), detector)
+}
+
 function detectorChannelIndex(detector: string): number {
   const clean = detector.trim().toUpperCase().replace(/\s*\([^)]*\)/g, '').replace(/-A$/, '')
   return Number(clean.match(/(?:CH)?(\d+)$/)?.[1] ?? 0)
@@ -2073,13 +2164,14 @@ function detectorChannelIndex(detector: string): number {
 
 function detectorMetadata(cytometer: CytometerId, detectors: string[]): DetectorInfo[] {
   return detectors.map((detector) => {
-    const laser = detectorLaser(cytometer, detector)
-    const description = matchingDictionaryRow(cytometer, detector)?.description?.trim() ?? ''
+    const row = matchingDictionaryRow(cytometer, detector)
+    const laser = detectorLaserFromRow(row, detector)
+    const description = row?.description?.trim() ?? ''
     return {
       detector,
       label: cytometer === 'aurora' ? detector : (description || detector),
       laser,
-      emission: detectorEmission(cytometer, detector),
+      emission: detectorEmissionFromRow(cytometer, row, detector, laser),
       color: LASER_PALETTE[laser] ?? LASER_PALETTE.Other,
     }
   }).sort((left, right) => {
@@ -2097,8 +2189,7 @@ type DetectorFilter = {
   type: 'bandpass' | 'longpass'
 }
 
-export function detectorFilter(cytometer: CytometerId, detector: string): DetectorFilter | null {
-  const description = matchingDictionaryRow(cytometer, detector)?.description ?? detector
+function parseDetectorFilter(description: string): DetectorFilter | null {
   const match = description.match(/(\d{3})\s*\/\s*(\d{1,3})/)
   if (match) return { center: Number(match[1]), width: Number(match[2]), type: 'bandpass' }
   const range = description.match(/(\d{3})\s*[-–]\s*(\d{3})/)
@@ -2110,6 +2201,11 @@ export function detectorFilter(cytometer: CytometerId, detector: string): Detect
   const longpass = description.match(/(\d{3})\s*LP\b/i)
   if (longpass) return { center: Number(longpass[1]), width: 0, type: 'longpass' }
   return null
+}
+
+export function detectorFilter(cytometer: CytometerId, detector: string): DetectorFilter | null {
+  const description = matchingDictionaryRow(cytometer, detector)?.description ?? detector
+  return parseDetectorFilter(description)
 }
 
 function fluorophoreCanonicalLookup(): Map<string, string> {
@@ -2227,7 +2323,7 @@ export function ninePointBandpass(center: number, width: number): number[] {
 
 function buildConventionalLibrary(cytometer: CytometerId): SpectralLibrary {
   const scope = runtimeCytometerScope(cytometer)
-  const rows = conventionalDetectorDictionary.filter((row) => runtimeCytometerScope(row.cytometer) === scope)
+  const rows = conventionalDictionaryIndexByScope.get(scope)?.rows ?? []
   const detectorsByIdentity = new Map<string, string>()
   rows
     .filter((row) => row.is_scatter?.toUpperCase() !== 'TRUE')
@@ -2272,11 +2368,16 @@ function buildConventionalLibrary(cytometer: CytometerId): SpectralLibrary {
     })
   })
 
-  const detectorCandidates = detectors.map((detector) => ({
-    detector,
-    laser: normalizeLaserName(matchingDictionaryRow(cytometer, detector)?.laser),
-    filter: detectorFilter(cytometer, detector),
-  }))
+  const detectorCandidates = detectors.map((detector) => {
+    const detectorRow = matchingDictionaryRow(cytometer, detector)
+    return {
+      detector,
+      detectorRow,
+      laser: normalizeLaserName(detectorRow?.laser),
+      filter: parseDetectorFilter(detectorRow?.description ?? detector),
+    }
+  })
+  const filterByDetector = new Map(detectorCandidates.map((candidate) => [candidate.detector, candidate.filter]))
   const fluorophoreRows = new Map<string, CsvRow>()
   fluorophoreDictionary.forEach((row) => {
     addCanonicalFluorophoreRow(fluorophoreRows, canonicalLookup.get(normalizeToken(row.fluorophore)), row)
@@ -2313,13 +2414,12 @@ function buildConventionalLibrary(cytometer: CytometerId): SpectralLibrary {
   })
 
   const values = Array.from(specifications.entries()).map(([fluorophore, specification]) => {
-    const preferredFilter = detectorFilter(cytometer, specification.preferredDetector)
+    const preferredFilter = filterByDetector.get(specification.preferredDetector)
+      ?? detectorFilter(cytometer, specification.preferredDetector)
     const emission = wavelengths.get(fluorophore) ?? preferredFilter?.center ?? 0
-    const row = detectors.map((detector) => {
-      const detectorRow = matchingDictionaryRow(cytometer, detector)
-      if (!detectorRow || !specification.lasers.has(normalizeLaserName(detectorRow.laser))) return 0
-      const filter = detectorFilter(cytometer, detector)
-      return filter && emission > 0 ? approximateDetectorResponse(emission, filter) : 0
+    const row = detectorCandidates.map((candidate) => {
+      if (!candidate.detectorRow || !specification.lasers.has(candidate.laser)) return 0
+      return candidate.filter && emission > 0 ? approximateDetectorResponse(emission, candidate.filter) : 0
     })
     if (Math.max(...row) <= 0 && specification.preferredDetector) {
       applyPreferredDetectorFallback(row, detectors, specification.preferredDetector)
@@ -2346,25 +2446,40 @@ export function normalizeRow(values: number[]): number[] {
   return values.map((value) => value / denominator)
 }
 
-function configurationDetectorIndices(library: SpectralLibrary, cytometer: CytometerId, configuration: string): number[] {
+function configurationDetectors(
+  library: SpectralLibrary,
+  cytometer: CytometerId,
+  configuration: string,
+): { detectorInfo: DetectorInfo[]; outputIndices: number[] } {
   const metadata = detectorMetadata(cytometer, library.detectors)
   const requestedDetectors = CONFIGURATION_DETECTORS[configuration]
   const requestedLasers = CONFIGURATION_LASERS[configuration]
-  const included = requestedDetectors
-    ? metadata.filter((detector) => requestedDetectors.some((expected) => detectorNamesMatch(detector.detector, expected)))
-    : requestedLasers
-      ? metadata.filter((detector) => requestedLasers.includes(detector.laser))
-      : metadata
+  let included: DetectorInfo[]
   if (requestedDetectors) {
-    const missing = requestedDetectors.filter((expected) => !metadata.some((detector) => detectorNamesMatch(detector.detector, expected)))
+    const requestedKeySet = new Set(requestedDetectors.flatMap((expected) => detectorKeys(expected)))
+    const metadataKeySet = new Set<string>()
+    included = []
+    for (let i = 0; i < metadata.length; i += 1) {
+      const detector = metadata[i]!
+      const keys = detectorKeys(detector.detector)
+      for (let k = 0; k < keys.length; k += 1) metadataKeySet.add(keys[k]!)
+      if (keys.some((key) => requestedKeySet.has(key))) included.push(detector)
+    }
+    const missing = requestedDetectors.filter((expected) => !detectorSetContains(metadataKeySet, expected))
     if (missing.length > 0) {
       throw new BundledDataValidationError(
         `conventional_detector_dictionary.csv: configuration '${configuration}' is missing pinned detector coverage [${missing.join(', ')}].`,
       )
     }
+  } else if (requestedLasers) {
+    const requestedLaserSet = new Set(requestedLasers)
+    included = metadata.filter((detector) => requestedLaserSet.has(detector.laser))
+  } else {
+    included = metadata
   }
   if (requestedLasers) {
-    const missing = requestedLasers.filter((expected) => !metadata.some((detector) => normalizeLaserName(detector.laser) === normalizeLaserName(expected)))
+    const availableLasers = new Set(metadata.map((detector) => normalizeLaserName(detector.laser)))
+    const missing = requestedLasers.filter((expected) => !availableLasers.has(normalizeLaserName(expected)))
     if (missing.length > 0) {
       throw new BundledDataValidationError(
         `cytometer_dictionary.csv: configuration '${configuration}' is missing pinned laser coverage [${missing.join(', ')}].`,
@@ -2372,7 +2487,17 @@ function configurationDetectorIndices(library: SpectralLibrary, cytometer: Cytom
     }
   }
   const indexByDetector = new Map(library.detectors.map((detector, index) => [detector, index]))
-  return included.map((detector) => indexByDetector.get(detector.detector)).filter((index): index is number => index !== undefined)
+  const detectorInfo: DetectorInfo[] = []
+  const outputIndices: number[] = []
+  for (let i = 0; i < included.length; i += 1) {
+    const detector = included[i]!
+    const index = indexByDetector.get(detector.detector)
+    if (index !== undefined) {
+      detectorInfo.push(detector)
+      outputIndices.push(index)
+    }
+  }
+  return { detectorInfo, outputIndices }
 }
 
 function fluorophoreLookup(library: SpectralLibrary): Map<string, number> {
@@ -2578,12 +2703,8 @@ function configurationBase(
   const cached = configurationBases.get(cacheKey)
   if (cached) return cached
 
-  const detectorIndices = configurationDetectorIndices(library, id, config)
-  if (detectorIndices.length === 0) throw new Error('Selected panel configuration has no matching detectors.')
-  const detectors = detectorIndices.map((index) => library.detectors[index])
-  const detectorInfo = detectorMetadata(id, detectors)
-  const sortedDetectorIndex = new Map(detectors.map((detector, index) => [detector, index]))
-  const outputIndices = detectorInfo.map((detector) => detectorIndices[sortedDetectorIndex.get(detector.detector)!])
+  const { detectorInfo, outputIndices } = configurationDetectors(library, id, config)
+  if (outputIndices.length === 0) throw new Error('Selected panel configuration has no matching detectors.')
   const retainedSignal = library.values.map((row) => outputIndices.reduce(
     (maximum, detectorIndex) => Math.max(maximum, Math.abs(row[detectorIndex])),
     0,
@@ -2812,4 +2933,6 @@ export function resetSpectralEngineForTests(): void {
   fluorophoreDictionary = []
   conventionalDetectorDictionary = []
   conventionalFluorophoreEstimateDictionary = []
+  spectralDictionaryIndexByScope = new Map()
+  conventionalDictionaryIndexByScope = new Map()
 }

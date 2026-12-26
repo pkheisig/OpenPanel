@@ -216,12 +216,12 @@
 .file-action-popout {
   position: absolute;
   z-index: 80;
-  top: calc(100% + 9px);
+  top: calc(100% + 6px);
   right: 0;
-  width: 220px;
-  padding: 6px;
+  width: 218px;
+  padding: 5px;
   border: 1px solid var(--button-border);
-  border-radius: 11px;
+  border-radius: var(--suite-radius-dialog);
   background: color-mix(in srgb, var(--bg-card) 96%, transparent);
   box-shadow: var(--shadow-dropdown);
   backdrop-filter: blur(18px);
@@ -230,17 +230,17 @@
 
 .file-action-popout button {
   width: 100%;
-  min-height: 48px;
-  padding: 7px 9px;
+  min-height: 34px;
+  padding: 0 10px;
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr);
+  grid-template-columns: 17px minmax(0, 1fr);
   align-items: center;
-  gap: 9px;
+  gap: 6px;
   border: 0;
-  border-radius: 7px;
+  border-radius: 5px;
   color: var(--text-primary);
   background: transparent;
-  font: inherit;
+  font: 400 13.5px/1.2 var(--openpanel-font-family);
   text-align: left;
   cursor: pointer;
   transition: color 150ms ease, background-color 150ms ease, transform 150ms ease;
@@ -251,27 +251,10 @@
   color: var(--accent);
   background: var(--accent-soft);
   outline: 0;
-  transform: translateX(2px);
 }
 
 .file-action-popout button > svg {
   justify-self: center;
-}
-
-.file-action-popout button span {
-  display: grid;
-  gap: 2px;
-}
-
-.file-action-popout strong {
-  font-size: 12px;
-  font-weight: 400;
-}
-
-.file-action-popout small {
-  color: var(--text-muted);
-  font-size: 10px;
-  font-weight: 600;
 }
 
 @keyframes file-action-popout-in {
@@ -556,6 +539,25 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.panel-checks {
+  flex: none;
+  max-height: min(34%, 28vh);
+  overflow: auto;
+  padding: 0 14px;
+  border-top: 1px solid var(--border-color);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.panel-checks summary {
+  padding: 8px 0;
+  cursor: pointer;
+}
+
+.panel-checks li {
+  margin-bottom: 8px;
 }
 
 .panel-sidebar-color-count {
