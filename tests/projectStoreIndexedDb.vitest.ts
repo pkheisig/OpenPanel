@@ -265,3 +265,26 @@ describe('IndexedDB project persistence', () => {
     expect(localStorage.getItem('openpanel.active-panel-id')).toBe(other.id)
   })
 })
+
+test('failed active writes leave the previous IndexedDB state authoritative', async () => {
+  await saveActiveProject(state)
+  const previous = fakeDb.records.get('active')
+  const error = new DOMException('Storage full', 'QuotaExceededError')
+  fakeDb.put.mockRejectedValueOnce(error)
+  await expect(saveActiveProject({ ...state, slots: ['APC'] })).rejects.toBe(error)
+  expect(localStorage.getItem('openpanel.panel-builder.state.v1')).toBeNull()
+  expect(fakeDb.records.get('active')).toBe(previous)
+  await expect(loadActiveProject()).resolves.toMatchObject({ slots: ['FITC'] })
+})
+
+test('failed IndexedDB library edits cannot create a hidden fallback copy', async () => {
+  const panel = await createPanelProject('Original', state)
+  const error = new DOMException('Aborted', 'AbortError')
+  fakeDb.put.mockRejectedValueOnce(error)
+  await expect(renamePanelProject(panel.id, 'Changed')).rejects.toBe(error)
+  fakeDb.delete.mockRejectedValueOnce(error)
+  await expect(deletePanelProject(panel.id)).rejects.toBe(error)
+  expect(localStorage.getItem('openpanel.panel-library.v1')).toBeNull()
+  expect(localStorage.getItem('openpanel.active-panel-id')).toBe(panel.id)
+  await expect(loadLastPanelProject()).resolves.toMatchObject({ name: 'Original' })
+})

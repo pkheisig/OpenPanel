@@ -791,12 +791,11 @@ export async function saveActiveProject(state: ProjectState): Promise<void> {
   const normalizedState = normalizeState(state as unknown as Record<string, unknown>, true, true, true, false)
   const serializedState = serializeProject(normalizedState)
   const persistedState = projectStateFromSerialized(serializedState)
-  try {
-    await (await database()).put(PROJECT_STORE, persistedState, ACTIVE_PROJECT_KEY)
-  } catch {
-    if (!writeLocalStorage(LEGACY_STORAGE_KEY, serializedState)) {
-      throw new Error('OpenPanel active project could not be persisted in local storage.')
-    }
+  const db = await database().catch(() => null)
+  if (db) {
+    await db.put(PROJECT_STORE, persistedState, ACTIVE_PROJECT_KEY)
+  } else if (!writeLocalStorage(LEGACY_STORAGE_KEY, serializedState)) {
+    throw new Error('OpenPanel active project could not be persisted in local storage.')
   }
 }
 
@@ -1226,9 +1225,10 @@ export async function loadLastPanelProject(): Promise<StoredPanelProject | null>
 }
 
 async function writeStoredPanel(panel: StoredPanelProject): Promise<StoredPanelProject> {
-  try {
-    await (await database()).put(PROJECT_STORE, panel, `${PANEL_KEY_PREFIX}${panel.id}`)
-  } catch {
+  const db = await database().catch(() => null)
+  if (db) {
+    await db.put(PROJECT_STORE, panel, `${PANEL_KEY_PREFIX}${panel.id}`)
+  } else {
     writeFallbackLibrary([panel, ...fallbackLibrary().filter((candidate) => candidate.id !== panel.id)])
   }
   return panel
@@ -1298,19 +1298,16 @@ export async function restorePanelProject(
 }
 
 export async function deletePanelProject(id: string): Promise<void> {
+  const db = await database().catch(() => null)
   if (id === ACTIVE_PROJECT_KEY) {
-    try {
-      await (await database()).delete(PROJECT_STORE, ACTIVE_PROJECT_KEY)
-    } catch {
-      // Continue below so deletion clears both storage backends.
-    }
+    if (db) await db.delete(PROJECT_STORE, ACTIVE_PROJECT_KEY)
     removeLocalStorage(LEGACY_STORAGE_KEY)
     removeLocalStorage(ACTIVE_PANEL_ID_STORAGE_KEY)
     return
   }
-  try {
-    await (await database()).delete(PROJECT_STORE, `${PANEL_KEY_PREFIX}${id}`)
-  } catch {
+  if (db) {
+    await db.delete(PROJECT_STORE, `${PANEL_KEY_PREFIX}${id}`)
+  } else {
     writeFallbackLibrary(fallbackLibrary().filter((panel) => panel.id !== id))
   }
   if (readLocalStorage(ACTIVE_PANEL_ID_STORAGE_KEY) === id) {

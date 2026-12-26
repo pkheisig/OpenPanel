@@ -989,6 +989,14 @@ const PanelBuilder = ({
         });
     };
 
+    // Queue the edit before waiting for a refresh, which can finish after a newer autosave.
+    const savePanelEdit = (nextSlots: string[], nextMarkers: Record<number, string>, fromOpenGate = viaOpenGate) =>
+        persistProjectState(createPanelBuilderProjectState(
+            cytometer, configuration, projectTheme, nextSlots, nextMarkers, tab,
+            sidebarWidth, sidebarCollapsed, plotScale, wizardStateRef.current,
+            cytometerPanels, projectProvenance, fromOpenGate,
+        ));
+
     const removeSlot = async (index: number) => {
         if (recoveryMode) return;
         recordPanelEdit();
@@ -1013,10 +1021,12 @@ const PanelBuilder = ({
         setActiveSlot(null);
         host.storage.setItem('spectreasy_slots', JSON.stringify(nextSlots));
         host.storage.setItem('spectreasy_markers', JSON.stringify(nextMarkers));
-        await fetchPanel(cytometer, configuration, nextSlots.filter(Boolean)).catch(err => {
-            setError(panelErrorMessage(err, 'Could not update panel.'));
-        });
-        await persistProjectState({ ...projectState, slots: nextSlots, markers: nextMarkers });
+        await Promise.all([
+            savePanelEdit(nextSlots, nextMarkers).catch(() => undefined),
+            fetchPanel(cytometer, configuration, nextSlots.filter(Boolean)).catch(err => {
+                setError(panelErrorMessage(err, 'Could not update panel.'));
+            }),
+        ]);
     };
 
     const addSlot = () => {
@@ -1066,13 +1076,12 @@ const PanelBuilder = ({
         setActiveSlot(null);
         host.storage.setItem('spectreasy_slots', JSON.stringify(nextSlots));
         host.storage.setItem('spectreasy_markers', '{}');
-        await fetchPanel(cytometer, configuration, []).catch((clearError) => {
-            setError(panelErrorMessage(clearError, 'Could not clear the panel.'));
-        });
-        await persistProjectState(createPanelBuilderProjectState(
-            cytometer, configuration, projectTheme, nextSlots, {}, tab,
-            sidebarWidth, sidebarCollapsed, plotScale, null, cytometerPanels, projectProvenance,
-        ));
+        await Promise.all([
+            savePanelEdit(nextSlots, {}, false).catch(() => undefined),
+            fetchPanel(cytometer, configuration, []).catch((clearError) => {
+                setError(panelErrorMessage(clearError, 'Could not clear the panel.'));
+            }),
+        ]);
     };
 
     const confirmClearPanel = async () => {
@@ -1094,7 +1103,6 @@ const PanelBuilder = ({
         if (payload && desiredSize > payload.max_panel_size) {
             throw new Error(`The panel cannot exceed ${payload.max_panel_size} colors for this detector configuration.`);
         }
-        recordPanelEdit();
         const recommendationByMarker = new Map(
             recommendations.map(recommendation => [recommendation.markerId, recommendation.fluorophore]),
         );
@@ -1109,6 +1117,11 @@ const PanelBuilder = ({
             const name = marker.name.trim();
             if (name) nextMarkers[index] = name;
         });
+        const nextPayload = await fetchPanel(cytometer, configuration, nextSlots.filter(Boolean)).catch((wizardError) => {
+            throw new Error(panelErrorMessage(wizardError, 'Could not apply the panel recommendations.'));
+        });
+        if (!nextPayload) return;
+        recordPanelEdit();
         slotsRef.current = nextSlots;
         markersRef.current = nextMarkers;
         setSlots(nextSlots);
@@ -1116,10 +1129,7 @@ const PanelBuilder = ({
         syncWizardColorsWithPanel(nextSlots, undefined, false);
         host.storage.setItem('spectreasy_slots', JSON.stringify(nextSlots));
         host.storage.setItem('spectreasy_markers', JSON.stringify(nextMarkers));
-        await fetchPanel(cytometer, configuration, nextSlots.filter(Boolean)).catch((wizardError) => {
-            throw new Error(panelErrorMessage(wizardError, 'Could not apply the panel recommendations.'));
-        });
-        await persistProjectState({ ...projectState, slots: nextSlots, markers: nextMarkers });
+        await savePanelEdit(nextSlots, nextMarkers);
     };
 
     const filteredOptions = (slotIndex: number) => {
@@ -1404,23 +1414,12 @@ const PanelBuilder = ({
             const nextCytometer = getCytometerName(nextPayload.cytometer);
             const nextConfiguration = getCytometerName(nextPayload.configuration);
             const nextCytometerPanels = await canonicalizeImportedInactivePanels(state, nextCytometer, host.assets);
-            const activeCytometerPanel = state.cytometerPanels[state.cytometer];
-            nextCytometerPanels[nextCytometer] = {
-                ...(activeCytometerPanel ?? { configuration: nextConfiguration, wizard: nextWizard }),
-                configuration: nextConfiguration,
-                slots: nextSlots,
-                markers: nextMarkers,
-                wizard: nextWizard,
-            };
-            await persistProjectState({
-                ...state,
-                cytometer: nextCytometer,
-                configuration: nextConfiguration,
-                slots: nextSlots,
-                markers: nextMarkers,
-                wizard: nextWizard,
-                cytometerPanels: nextCytometerPanels,
-            });
+            const importedState = createPanelBuilderProjectState(
+                nextCytometer, nextConfiguration, state.theme, nextSlots, nextMarkers, state.tab,
+                state.sidebarWidth, state.sidebarCollapsed, state.plotScale, nextWizard,
+                nextCytometerPanels, state.provenance, state.viaOpenGate,
+            );
+            await persistProjectState(importedState);
             setPayload(nextPayload);
             setCytometer(nextCytometer);
             setConfiguration(nextConfiguration);
@@ -1437,7 +1436,7 @@ const PanelBuilder = ({
             setSidebarCollapsed(state.sidebarCollapsed);
             setPlotScale(state.plotScale);
             setWizardState(nextWizard);
-            setCytometerPanels(nextCytometerPanels);
+            setCytometerPanels(importedState.cytometerPanels);
             clearPanelHistory();
         } catch (err) {
             setError(panelErrorMessage(err, 'Could not import this OpenPanel project.'));
