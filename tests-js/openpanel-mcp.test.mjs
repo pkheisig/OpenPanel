@@ -429,7 +429,12 @@ async function exercise(call) {
   await see('wizard.escape', 'key', s => !s.dialogs.length && tree('(16 colors)')(s))
   await click('Open panel wizard')
   await click('Clear')
-  await act('wizard.clear', 'Clear panel', tree('(0 colors)'))
+  // The sidebar clears before the asynchronous save and wizard reset finish.
+  // Wait for the new marker setup before editing the size in either driver.
+  await act('wizard.clear', 'Clear panel', s =>
+    !s.dialogs.includes('Clear the panel?') &&
+    s.selections.some(([name, value]) => name === 'Marker 1 name' && value.trim() === 'Select marker') &&
+    tree('(0 colors)')(s))
   await edit('Panel size', '3', 'spinbutton')
   const size = n => s => field('Panel size', String(n))(s)
   await see('wizard.size', 'edit', size(3))

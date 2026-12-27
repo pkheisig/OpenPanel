@@ -86,11 +86,25 @@ npm run check
 
 The full check measures the production build and runs the editor budget in the browser suite. Run `npm run test:performance` separately to rebuild and check build time, output size and the Chromium editor budget. The browser test opens 36 synthetic assignments, cycles through views, imports 35 assignments, undoes the import and measures heap, transfer and storage. Run `npx vitest run tests/enginePerformance.vitest.ts --maxWorkers=1` for the synthetic detector lookup and configuration checks. Timings depend on the machine.
 
+### Local checks
+
+After `npm ci` with Chromium installed, choose a command based on the change.
+
+| Command | Scope |
+| --- | --- |
+| `npm run check` | All tests, lint, both builds, package verification, performance budgets and MCP. |
+| `npm run check:pages` | Pages workflow through browser tests. Excludes module and MCP checks. |
+| `npm run check:changed` | Local feedback since the merge base with `origin/dev`, including working changes. |
+
+The incremental command keeps all unit tests, lint, both builds, package verification and performance budgets. For edits confined to the OMIP library, sorting or catalog, PDF export, OpenSuite exchange or project action dialog, it runs the corresponding Chromium workflows and omits MCP. Other paths, additions, deletions, untracked files, empty diffs and missing bases trigger full checks. Use `npm run check:changed -- --working-tree` to compare only the current files with HEAD. Run the full check before shipping.
+
+Vitest runs two isolated workers alongside lint and builds. The full and Pages checks then run up to three isolated Playwright contexts in one Chromium browser over a temporary loopback connection. The appearance matrix runs early so other workflows can finish alongside it. Incremental browser checks, standalone tests and optional export captures stay serial. MCP starts only after the browser suite closes. Playwright records a trace on the first retry. Run `npm run test:e2e -- --trace retain-on-failure` for local failure traces without retries.
+
 ## Private MCP session
 
 Run `npm ci`, `npx playwright install chromium` and `npm run build` first. Point a local MCP client at `node` with the absolute path to `scripts/openpanel-mcp.mjs` as its argument, or run `npm run --silent mcp` here. Rebuild after changing the app.
 
-Each stdio connection starts a fresh Chromium session on first use. The browser reads the production build through intercepted requests. No port opens. The browser cannot see your existing library. Reload keeps session projects, and closing the client discards them. Export anything you need before disconnecting. Use a trusted client and synthetic data for testing. The client can read session contents and operate visible controls, including confirmation buttons.
+Each stdio connection starts a fresh Chromium session with reduced motion on first use. The browser reads the production build through intercepted requests. No port opens. The browser cannot see your existing library. Reload keeps session projects, and closing the client discards them. Export anything you need before disconnecting. Use a trusted client and synthetic data for testing. The client can read session contents and operate visible controls, including confirmation buttons.
 
 - Start with `openpanel_view`. Use the exact names and roles shown. Inspect the result after actions and check for alerts and dialogs. A successful click alone does not establish that an asynchronous operation succeeded.
 - Use `openpanel_select` for CYTOMETER and DETECTOR CONFIGURATION if present. Activate Build panel with `openpanel_activate` and role `button`. Use `openpanel_fluorophore` for a one-based row and `openpanel_edit` for a marker. Repeated control indices are zero-based.

@@ -56,7 +56,7 @@ const entries: OmipCatalogEntry[] = [
 describe('OMIP catalog sorting', () => {
   test('puts matching cytometer/configuration panels first, newest first within the group', () => {
     expect(sortOmipEntriesForActiveSetup(
-      entries,
+      [...entries].reverse(),
       'Cytek Aurora',
       'Aurora 5L: UV/V/B/YG/R',
     ).map((entry) => entry.name)).toEqual([
@@ -68,7 +68,7 @@ describe('OMIP catalog sorting', () => {
   })
 
   test('keeps all entries newest first when no active cytometer is selected', () => {
-    expect(sortOmipEntriesForActiveSetup(entries).map((entry) => entry.name)).toEqual([
+    expect(sortOmipEntriesForActiveSetup([...entries].reverse()).map((entry) => entry.name)).toEqual([
       'OMIP-120',
       'OMIP-119',
       'OMIP-118',

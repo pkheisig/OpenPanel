@@ -23,7 +23,9 @@ function tool(name, description, schema, action) {
     // Serialize even concurrent JSON-RPC requests so menus, focus and downloads stay ordered.
     queue = queue.then(async () => {
       try {
-        if (!page) await start()
+        // Upload requires a chooser from an earlier action. Leave validation
+        // to the upload handler without launching a browser just to reject it.
+        if (!page && name !== 'upload') await start()
         if (chooser && name !== 'upload' && name !== 'view') throw Error('Complete or cancel the pending upload first')
         if (download && name !== 'download' && name !== 'view') throw Error('Receive the pending download first')
         const result = await action(args)
