@@ -30,3 +30,16 @@ export function changedScope(workingTree, git = (...args) =>
     return null
   }
 }
+
+export function parseCheckArgs([mode, option, ...extra]) {
+  const modes = ['full', 'pages', 'pages:build', 'pages:e2e', 'module', 'changed']
+  if (!modes.includes(mode) || extra.length) throw Error('Invalid check mode or arguments')
+  const workingTree = mode === 'changed' && option === '--working-tree'
+  if (option === undefined || workingTree) return { mode, workingTree, shard: null }
+
+  const match = mode === 'pages:e2e' && /^--shard=([1-9]\d*)\/([1-9]\d*)$/.exec(option)
+  if (!match || !Number.isSafeInteger(Number(match[2])) || Number(match[1]) > Number(match[2])) {
+    throw Error('Only pages:e2e accepts --shard=<index>/<total> with a valid index')
+  }
+  return { mode, workingTree, shard: match[1] + '/' + match[2] }
+}

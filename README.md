@@ -93,12 +93,17 @@ After `npm ci` with Chromium installed, choose a command based on the change.
 | Command | Scope |
 | --- | --- |
 | `npm run check` | All tests, lint, both builds, package verification, performance budgets and MCP. |
-| `npm run check:pages` | Pages workflow through browser tests. Excludes module and MCP checks. |
+| `npm run check:pages` | Pages workflow through all browser tests. Excludes module and MCP checks. |
+| `npm run check:module` | Unit tests, lint, checked site build, module build and package verification. Excludes browser and MCP checks. |
 | `npm run check:changed` | Local feedback since the merge base with `origin/dev`, including working changes. |
 
 The incremental command keeps all unit tests, lint, both builds, package verification and performance budgets. For edits confined to the OMIP library, sorting or catalog, PDF export, OpenSuite exchange or project action dialog, it runs the corresponding Chromium workflows and omits MCP. Other paths, additions, deletions, untracked files, empty diffs and missing bases trigger full checks. Use `npm run check:changed -- --working-tree` to compare only the current files with HEAD. Run the full check before shipping.
 
-Vitest runs two isolated workers alongside lint and builds. The module build and package check run independently of the site build. Full and Pages checks then use one temporary Chromium server on loopback with three Playwright workers. Full checks also run direct and MCP interactions alongside them, each in its own browser context. A failing job waits for its peers before the runner closes the browser. The production stdio smoke test then launches its own browser and verifies a panel edit. Incremental browser checks, standalone tests and optional export captures stay serial. Playwright records a trace on the first retry. Run `npm run test:e2e -- --trace retain-on-failure` for local failure traces without retries.
+Vitest uses two workers alongside lint and the builds. The module build and package check run independently of the site build. TypeScript keeps incremental checks for the site and tooling in `.cache/tsc/` across dependency installs. Each module build emits fresh declarations.
+
+Local full and Pages checks use three Playwright workers in one temporary Chromium browser on loopback. Full checks also run direct and MCP interactions in separate contexts. On failure, the runner waits for the other checks before closing Chromium. The production stdio smoke test then launches its own browser and verifies a panel edit. Incremental browser checks, standalone tests and optional export captures stay serial.
+
+The Pages workflow runs `npm run check:pages:build` once. Two ARM64 jobs test the resulting site with `npm run check:pages:e2e -- --shard=1/2` and `--shard=2/2`. Both must pass before deployment. Playwright takes screenshots on failure and tracing defaults to off, including on retries. To record a local failure trace, run `npm run test:e2e -- --trace retain-on-failure`.
 
 ## Private MCP session
 

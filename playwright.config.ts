@@ -6,14 +6,14 @@ const endpoint = process.env.OPENPANEL_CHECK_BROWSER
 
 export default defineConfig({
   testDir: './e2e',
-  fullyParallel: Boolean(endpoint),
+  fullyParallel: true,
   workers: endpoint ? 3 : 1,
   retries: process.env.CI ? 2 : 0,
   reporter: process.env.CI ? 'github' : 'list',
   use: {
     connectOptions: endpoint ? { wsEndpoint: endpoint } : undefined,
     baseURL: 'http://127.0.0.1:4173',
-    trace: 'on-first-retry',
+    trace: 'off',
     screenshot: 'only-on-failure',
   },
   projects: [

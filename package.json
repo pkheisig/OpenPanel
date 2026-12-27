@@ -13,7 +13,7 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -p tsconfig.app.json && tsc -p tsconfig.node.json && vite build",
     "build:module": "node scripts/build-module.mjs",
     "lint": "eslint .",
     "test": "node --test --test-concurrency=1 tests-js/check-scope.test.mjs src/detectorAxis.test.js && vitest run --config vitest.config.ts",
@@ -27,6 +27,9 @@
     "test:mcp:production": "node --test tests-js/mcp-production.test.mjs",
     "test:mcp": "node --test tests-js/openpanel-mcp.test.mjs",
     "check:pages": "node scripts/check.mjs pages",
+    "check:pages:build": "node scripts/check.mjs pages:build",
+    "check:pages:e2e": "node scripts/check.mjs pages:e2e",
+    "check:module": "node scripts/check.mjs module",
     "check:changed": "node scripts/check.mjs changed",
     "build:checked": "node scripts/check-panel-performance.mjs --build-only"
   },
