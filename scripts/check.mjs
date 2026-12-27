@@ -1,6 +1,12 @@
 import { spawn } from 'node:child_process'
 import { changedScope } from './check-scope.mjs'
 
+const npm = process.env.npm_execpath
+if (!npm) {
+  console.error('Use npm run check, npm run check:pages or npm run check:changed.')
+  process.exit(1)
+}
+
 const [mode, scope, ...extra] = process.argv.slice(2)
 if (!['full', 'pages', 'changed'].includes(mode) || extra.length ||
     (scope !== undefined && (mode !== 'changed' || scope !== '--working-tree'))) {
@@ -12,7 +18,7 @@ console.log(tags ? 'Incremental browser checks (no MCP)' : pages ? 'Pages checks
 
 function run(script, ...args) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [process.env.npm_execpath, 'run', script, '--', ...args], { stdio: 'inherit' })
+    const child = spawn(process.execPath, [npm, 'run', script, '--', ...args], { stdio: 'inherit' })
     child.once('error', reject)
     child.once('close', (code, signal) => {
       if (code === 0) resolve()
