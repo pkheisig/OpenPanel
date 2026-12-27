@@ -9,7 +9,7 @@ const slots = [
   'eFluor 450', 'Pacific Blue',
 ]
 
-test('audit editor interaction rendering', async ({ page }) => {
+test('audit editor interaction rendering', { tag: '@budget' }, async ({ page }) => {
   const state = {
     cytometer: 'aurora',
     configuration: '5l_uv_v_b_yg_r',

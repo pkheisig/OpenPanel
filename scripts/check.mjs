@@ -1,0 +1,45 @@
+import { spawn } from 'node:child_process'
+import { changedScope } from './check-scope.mjs'
+
+const [mode, scope, ...extra] = process.argv.slice(2)
+if (!['full', 'pages', 'changed'].includes(mode) || extra.length ||
+    (scope !== undefined && (mode !== 'changed' || scope !== '--working-tree'))) {
+  throw Error('Expected full, pages or changed [--working-tree]')
+}
+const tags = mode === 'changed' ? changedScope(scope === '--working-tree') : null
+const pages = mode === 'pages'
+console.log(tags ? 'Incremental browser checks (no MCP)' : pages ? 'Pages checks' : 'Full checks', tags ?? '')
+
+function run(script, ...args) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [process.env.npm_execpath, 'run', script, '--', ...args], { stdio: 'inherit' })
+    child.once('error', reject)
+    child.once('close', (code, signal) => {
+      if (code === 0) resolve()
+      else reject(Error(`${script} failed (${signal ?? code})`))
+    })
+  })
+}
+
+// No browser competes with the unit pool or either build. Wait for both
+// branches even on failure, so an exited check leaves no background writes.
+const stages = await Promise.allSettled([
+  run('test'),
+  (async () => {
+    await run('lint')
+    await run('build:checked')
+    if (!pages) {
+      await run('build:module')
+    }
+  })(),
+])
+for (const stage of stages) {
+  if (stage.status === 'rejected') throw stage.reason
+}
+if (!pages) await run('test:module')
+if (tags) {
+  await run('test:e2e', '--grep', [...tags, '@budget'].join('|'))
+} else {
+  await run('test:e2e')
+  if (!pages) await run('test:mcp')
+}

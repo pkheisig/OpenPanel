@@ -10,6 +10,8 @@ export default defineConfig({
     include: ['tests/**/*.vitest.{ts,tsx}'],
     exclude: ['**/node_modules/**', '**/*.Rcheck/**'],
     testTimeout: 20_000,
+    pool: 'threads',
+    maxWorkers: 2,
     coverage: {
       provider: 'v8',
       include: ['src/**/*.{ts,tsx}'],

@@ -1,7 +1,6 @@
 import { readdir } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
-import { chromium } from '@playwright/test'
 
 const base = 'https://openpanel.invalid/OpenPanel/'
 const dist = fileURLToPath(new URL('../dist/', import.meta.url))
@@ -19,6 +18,7 @@ export async function launchPanel() {
   }
   await index(dist, base)
   assets.set(base, assets.get(base + 'index.html'))
+  const { chromium } = await import('@playwright/test')
   const browser = await chromium.launch({ handleSIGINT: false, handleSIGTERM: false, args: ['--renderer-process-limit=2', '--js-flags=--max-old-space-size=1024'] })
   try {
     const page = await openApp(browser, assets)
@@ -30,7 +30,7 @@ export async function launchPanel() {
 }
 
 async function openApp(browser, assets) {
-  const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1440, height: 900 } })
+  const context = await browser.newContext({ serviceWorkers: 'block', reducedMotion: 'reduce', viewport: { width: 1440, height: 900 } })
   await context.route('**/*', route => {
     const url = new URL(route.request().url())
     const file = assets.get(url.origin + url.pathname)

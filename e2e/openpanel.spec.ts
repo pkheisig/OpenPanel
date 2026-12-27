@@ -30,8 +30,14 @@ async function chooseOption(
   label: string,
   option: string,
 ) {
-  await page.getByRole('combobox', { name: label, exact: true }).click()
-  await page.getByRole('option', { name: option }).click()
+  // Use keyboard activation for repeated setup. The search and menu workflows
+  // also exercise pointer activation, as does the paired MCP driver.
+  const trigger = page.getByRole('combobox', { name: label, exact: true })
+  await expect(trigger).toBeEnabled()
+  await trigger.press('Enter')
+  const choice = page.getByRole('option', { name: option })
+  await expect(choice).toBeEnabled()
+  await choice.press('Enter')
 }
 
 async function chooseAppearance(
@@ -338,7 +344,7 @@ test('keeps panel wizard controls responsive without a render loop', async ({ pa
   expect(consoleErrors.join('\n')).not.toContain('Maximum update depth exceeded')
 })
 
-test('selects the instrument and configuration before opening a clean workspace', async ({ page }) => {
+test('selects the instrument and configuration before opening a clean workspace', { tag: '@omip' }, async ({ page }) => {
   await page.goto(APP_PATH)
   const buildPanelButton = page.getByRole('button', { name: 'Build panel' })
   const useOmipButton = page.getByRole('button', { name: 'Use OMIP' })
@@ -1038,7 +1044,7 @@ test('migrates the previous single active autosave into the named panel library'
   await expect(page.getByRole('button', { name: 'Open Recovered panel' })).toContainText('1 color')
 })
 
-test('manages saved panels from the OpenSketch-style project library and context menu', async ({ page }) => {
+test('manages saved panels from the OpenSketch-style project library and context menu', { tag: '@library' }, async ({ page }) => {
   await page.goto(APP_PATH)
   await page.getByLabel('Panel name').fill('Archive me')
   await openEmptyPanel(page)
@@ -1094,7 +1100,7 @@ test('manages saved panels from the OpenSketch-style project library and context
   await expect(page.getByRole('button', { name: 'Open Renamed panel' })).toBeVisible()
 })
 
-test('orders projects by creation by default and supports alternate project orders', async ({ page }) => {
+test('orders projects by creation by default and supports alternate project orders', { tag: '@library' }, async ({ page }) => {
   await page.goto(APP_PATH)
 
   await openEmptyPanel(page)
@@ -1166,7 +1172,7 @@ test('keeps independent panel workspaces for each cytometer', async ({ page }) =
   await expect(page.locator('.matrix-marker-input').first()).toHaveValue('CD19')
 })
 
-test('closes popup windows with Escape from the topmost layer', async ({ page }) => {
+test('closes popup windows with Escape from the topmost layer', { tag: '@omip' }, async ({ page }) => {
   await page.goto(APP_PATH)
   await chooseOption(page, 'CYTOMETER', 'Cytek Aurora')
   await chooseOption(page, 'DETECTOR CONFIGURATION', 'Aurora 5L: UV/V/B/YG/R')
@@ -1199,7 +1205,7 @@ test('closes popup windows with Escape from the topmost layer', async ({ page })
   await expect(wizard).toBeHidden()
 })
 
-test('runs representative panel, import, export, and project round-trip workflows locally', async ({ page }) => {
+test('runs representative panel, import, export, and project round-trip workflows locally', { tag: '@pdf' }, async ({ page }) => {
   const remoteRequests: string[] = []
   page.on('request', (request) => {
     const url = new URL(request.url())
@@ -1301,7 +1307,7 @@ test('runs representative panel, import, export, and project round-trip workflow
   expect(remoteRequests).toEqual([])
 })
 
-test('completes a panel through the staged marker wizard', async ({ page }) => {
+test('completes a panel through the staged marker wizard', { tag: '@omip' }, async ({ page }) => {
   test.slow()
   await page.goto(APP_PATH)
   await openEmptyPanel(page)
@@ -1769,7 +1775,7 @@ test('reopens the complete application offline after the first load', async ({ p
 })
 
 for (const theme of ['Light', 'Dark'] as const) {
-  test(`OpenSuite panel exchange in ${theme}`, async ({ page }) => {
+  test(`OpenSuite panel exchange in ${theme}`, { tag: '@exchange' }, async ({ page }) => {
     const { readFile } = await import('node:fs/promises')
     const fixture = 'tests/fixtures/panel.opensuite.json'
     const expected = JSON.parse(await readFile(fixture, 'utf8'))
@@ -1852,7 +1858,7 @@ test('interrupted reads and aborted storage transactions preserve the last panel
   await expect(original).toHaveValue('Original')
 })
 
-test('OpenGate return survives reload and re-export', async ({ page }) => {
+test('OpenGate return survives reload and re-export', { tag: '@exchange' }, async ({ page }) => {
   const { readFile } = await import('node:fs/promises')
   const file = 'tests/fixtures/returned.opensuite.json'
   const original = JSON.parse(await readFile(file, 'utf8'))
@@ -1870,7 +1876,7 @@ test('OpenGate return survives reload and re-export', async ({ page }) => {
   expect(result).toEqual({ ...original, source: 'OpenPanel', provenance: { ...original.provenance, via: 'OpenGate' } })
 })
 
-test('conventional detector conflicts block the handoff and identify both assignments', async ({ page }) => {
+test('conventional detector conflicts block the handoff and identify both assignments', { tag: '@exchange' }, async ({ page }) => {
   await page.goto(APP_PATH)
   await openEmptyPanel(page, 'BD LSRFortessa', 'BD LSRFortessa 3L: V/B/R')
   await page.locator('input[accept^=".csv"]').setInputFiles({
@@ -1886,7 +1892,7 @@ test('conventional detector conflicts block the handoff and identify both assign
   await expect(page.locator('.panel-sidebar-color-count')).toHaveText('(0 colors)')
 })
 
-test('small instruments retain the last editable assignment after import and reopen', async ({ page }) => {
+test('small instruments retain the last editable assignment after import and reopen', { tag: '@exchange' }, async ({ page }) => {
   await page.goto(APP_PATH)
   await openEmptyPanel(page, 'BD Accuri C6 Plus', 'BD Accuri C6 Plus: standard 3-blue/1-red')
   await page.locator('input[accept^=".csv"]').setInputFiles({

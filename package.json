@@ -16,15 +16,18 @@
     "build": "tsc -b && vite build",
     "build:module": "node scripts/build-module.mjs",
     "lint": "eslint .",
-    "test": "node --test src/detectorAxis.test.js && vitest run --config vitest.config.ts",
+    "test": "node --test --test-concurrency=1 tests-js/check-scope.test.mjs src/detectorAxis.test.js && vitest run --config vitest.config.ts",
     "test:module": "node --test tests-js/module-release.test.mjs",
     "test:coverage": "vitest run --config vitest.config.ts --coverage",
     "test:e2e": "playwright test",
-    "check": "npm run lint && npm test && node scripts/check-panel-performance.mjs --build-only && npm run build:module && npm run test:module && npm run test:e2e && npm run test:mcp",
+    "check": "node scripts/check.mjs full",
     "preview": "vite preview",
     "test:performance": "node scripts/check-panel-performance.mjs",
     "mcp": "node scripts/openpanel-mcp.mjs",
-    "test:mcp": "node --test tests-js/openpanel-mcp.test.mjs"
+    "test:mcp": "node --test tests-js/openpanel-mcp.test.mjs",
+    "check:pages": "node scripts/check.mjs pages",
+    "check:changed": "node scripts/check.mjs changed",
+    "build:checked": "node scripts/check-panel-performance.mjs --build-only"
   },
   "dependencies": {
     "idb": "^8.0.3",
