@@ -7,6 +7,20 @@ async function expectWidth(locator: import('@playwright/test').Locator, width: n
   await expect.poll(async () => (await locator.boundingBox())?.width).toBeCloseTo(width, 0)
 }
 
+async function measuredViewBox(spectrum: import('@playwright/test').Locator) {
+  // CSS resizes the plot before ResizeObserver updates the SVG coordinates.
+  let viewBox: number[] = []
+  await expect.poll(async () => {
+    const sample = await spectrum.evaluate(svg => ({
+      width: Math.round(svg.getBoundingClientRect().width),
+      coordinates: String(svg.getAttribute('viewBox')).split(' ').map(Number),
+    }))
+    viewBox = sample.coordinates
+    return viewBox[2] - sample.width
+  }).toBe(0)
+  return viewBox
+}
+
 async function selectFluorophore(page: import('@playwright/test').Page, slot: number, name: string) {
   const input = page.getByPlaceholder('Select fluorophore').nth(slot)
   await input.fill(name)
@@ -209,7 +223,7 @@ test('resizes the spectrum plot from either edge', async ({ page }) => {
   await expect(rightHandle.locator('svg')).toBeVisible()
   const initialBounds = await spectrum.boundingBox()
   expect(initialBounds).not.toBeNull()
-  const initialViewBox = String(await spectrum.getAttribute('viewBox')).split(' ').map(Number)
+  const initialViewBox = await measuredViewBox(spectrum)
   const rightBox = await rightHandle.boundingBox()
   expect(rightBox).not.toBeNull()
 
@@ -221,7 +235,7 @@ test('resizes the spectrum plot from either edge', async ({ page }) => {
   const expandedBounds = await spectrum.boundingBox()
   expect(expandedBounds).not.toBeNull()
   expect(expandedBounds!.height).toBeCloseTo(initialBounds!.height, 0)
-  const expandedViewBox = String(await spectrum.getAttribute('viewBox')).split(' ').map(Number)
+  const expandedViewBox = await measuredViewBox(spectrum)
   expect(expandedViewBox[2]).toBeGreaterThan(initialViewBox[2] + 40)
   await page.mouse.up()
   await expect(plot).not.toHaveClass(/is-resizing/)
@@ -235,7 +249,7 @@ test('resizes the spectrum plot from either edge', async ({ page }) => {
   const reducedBounds = await spectrum.boundingBox()
   expect(reducedBounds).not.toBeNull()
   expect(reducedBounds!.height).toBeCloseTo(initialBounds!.height, 0)
-  const reducedViewBox = String(await spectrum.getAttribute('viewBox')).split(' ').map(Number)
+  const reducedViewBox = await measuredViewBox(spectrum)
   expect(reducedViewBox[2]).toBeLessThan(expandedViewBox[2] - 30)
   await page.mouse.up()
 
@@ -524,8 +538,7 @@ test('selects the instrument and configuration before opening a clean workspace'
   }))
   expect(laserColorsMatch).toBe(true)
   const spectrum = page.getByRole('img', { name: 'Combined spectra' })
-  const baseViewBox = await spectrum.getAttribute('viewBox')
-  const [, , viewBoxWidth, viewBoxHeight] = String(baseViewBox).split(' ').map(Number)
+  const [, , viewBoxWidth, viewBoxHeight] = await measuredViewBox(spectrum)
   await expect(spectrum).toHaveAttribute('width', String(viewBoxWidth))
   await expect(spectrum).toHaveAttribute('height', String(viewBoxHeight))
   const spectrumContainerWidth = await page.locator('.top-spectrum').evaluate((element) => {
@@ -540,7 +553,7 @@ test('selects the instrument and configuration before opening a clean workspace'
   await expectWidth(spectrum, baseBox!.width * 0.875)
   const reducedBox = await spectrum.boundingBox()
   expect(reducedBox!.height).toBeCloseTo(baseBox!.height, 0)
-  const reducedViewBox = String(await spectrum.getAttribute('viewBox')).split(' ').map(Number)
+  const reducedViewBox = await measuredViewBox(spectrum)
   expect(Math.abs(reducedViewBox[2] - viewBoxWidth * 0.875)).toBeLessThanOrEqual(1)
   expect(reducedViewBox[3]).toBe(viewBoxHeight)
   await page.getByRole('button', { name: 'Increase plot size' }).click()
@@ -548,7 +561,7 @@ test('selects the instrument and configuration before opening a clean workspace'
   await expectWidth(spectrum, baseBox!.width * 1.125)
   const expandedBox = await spectrum.boundingBox()
   expect(expandedBox!.height).toBeCloseTo(baseBox!.height, 0)
-  const expandedViewBox = String(await spectrum.getAttribute('viewBox')).split(' ').map(Number)
+  const expandedViewBox = await measuredViewBox(spectrum)
   expect(Math.abs(expandedViewBox[2] - viewBoxWidth * 1.125)).toBeLessThanOrEqual(1)
   expect(expandedViewBox[3]).toBe(viewBoxHeight)
   await selectFluorophore(page, 0, 'Alexa Fluor 488')
