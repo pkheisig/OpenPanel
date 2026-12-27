@@ -1,3 +1,4 @@
+import { together } from './together.mjs'
 import { spawn } from 'node:child_process'
 import { changedScope } from './check-scope.mjs'
 
@@ -27,39 +28,32 @@ function run(script, args = [], env = process.env) {
   })
 }
 
-// No browser competes with the unit pool or either build. Wait for both
-// branches even on failure, so an exited check leaves no background writes.
-const stages = await Promise.allSettled([
+const builds = [
   run('test'),
-  (async () => {
-    await run('lint')
-    await run('build:checked')
-    if (!pages) {
-      await run('build:module')
-    }
-  })(),
-])
-for (const stage of stages) {
-  if (stage.status === 'rejected') throw stage.reason
-}
-if (!pages) await run('test:module')
+  run('lint').then(() => run('build:checked')),
+]
+if (!pages) builds.push(run('build:module').then(() => run('test:module')))
+await together(builds)
+
 if (tags) {
   await run('test:e2e', ['--grep', [...tags, '@budget'].join('|')])
-} else {
-  if (process.env.PANEL_QA_DIR) {
-    // The optional export capture uses one output path for both themes.
-    await run('test:e2e')
-  } else {
-    const { chromium } = await import('@playwright/test')
-    const browser = await chromium.launchServer({
-      host: '127.0.0.1',
-      args: ['--renderer-process-limit=3', '--js-flags=--max-old-space-size=1024'],
-    })
-    try {
-      await run('test:e2e', [], { ...process.env, OPENPANEL_CHECK_BROWSER: browser.wsEndpoint() })
-    } finally {
-      await browser.close()
-    }
-  }
+} else if (process.env.PANEL_QA_DIR) {
+  // The optional export capture uses one output path for both themes.
+  await run('test:e2e')
   if (!pages) await run('test:mcp')
+} else {
+  const { chromium } = await import('@playwright/test')
+  const browser = await chromium.launchServer({
+    host: '127.0.0.1',
+    args: ['--renderer-process-limit=3', '--js-flags=--max-old-space-size=1024'],
+  })
+  try {
+    const env = { ...process.env, OPENPANEL_CHECK_BROWSER: browser.wsEndpoint() }
+    const jobs = [run('test:e2e', [], env)]
+    if (!pages) jobs.push(run('test:mcp', [], env))
+    await together(jobs)
+  } finally {
+    await browser.close()
+  }
 }
+if (!pages && !tags) await run('test:mcp:production')
