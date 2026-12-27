@@ -1,3 +1,4 @@
+import { json } from 'node:stream/consumers'
 import { expect, test } from '@playwright/test'
 
 const APP_PATH = '/OpenPanel/'
@@ -1811,7 +1812,7 @@ for (const theme of ['Light', 'Dark'] as const) {
     await page.getByRole('menuitem', { name: 'Export OpenSuite panel' }).click()
     const file = await download
     expect(file.suggestedFilename()).toMatch(/\.opensuite\.json$/)
-    expect(JSON.parse(await readFile(await file.path(), 'utf8'))).toEqual(expected)
+    expect(await json(await file.createReadStream())).toEqual(expected)
     if (process.env.PANEL_QA_DIR) await file.saveAs(process.env.PANEL_QA_DIR + '/OpenPanel-panel.opensuite.json')
     await page.locator('input[accept^=".opensuite"]').setInputFiles({
       name: 'bad.opensuite.json', mimeType: 'application/json', buffer: Buffer.from('{'),
@@ -1872,7 +1873,7 @@ test('OpenGate return survives reload and re-export', { tag: '@exchange' }, asyn
   await expect(page.getByLabel('Marker for Alexa Fluor 647')).toHaveValue('Marker B')
   const download = page.waitForEvent('download')
   await page.keyboard.press('Control+Shift+s')
-  const result = JSON.parse(await readFile(await (await download).path(), 'utf8'))
+  const result = await json(await (await download).createReadStream())
   expect(result).toEqual({ ...original, source: 'OpenPanel', provenance: { ...original.provenance, via: 'OpenGate' } })
 })
 

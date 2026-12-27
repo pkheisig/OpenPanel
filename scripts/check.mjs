@@ -16,9 +16,9 @@ const tags = mode === 'changed' ? changedScope(scope === '--working-tree') : nul
 const pages = mode === 'pages'
 console.log(tags ? 'Incremental browser checks (no MCP)' : pages ? 'Pages checks' : 'Full checks', tags ?? '')
 
-function run(script, ...args) {
+function run(script, args = [], env = process.env) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [npm, 'run', script, '--', ...args], { stdio: 'inherit' })
+    const child = spawn(process.execPath, [npm, 'run', script, '--', ...args], { stdio: 'inherit', env })
     child.once('error', reject)
     child.once('close', (code, signal) => {
       if (code === 0) resolve()
@@ -44,8 +44,22 @@ for (const stage of stages) {
 }
 if (!pages) await run('test:module')
 if (tags) {
-  await run('test:e2e', '--grep', [...tags, '@budget'].join('|'))
+  await run('test:e2e', ['--grep', [...tags, '@budget'].join('|')])
 } else {
-  await run('test:e2e')
+  if (process.env.PANEL_QA_DIR) {
+    // The optional export capture uses one output path for both themes.
+    await run('test:e2e')
+  } else {
+    const { chromium } = await import('@playwright/test')
+    const browser = await chromium.launchServer({
+      host: '127.0.0.1',
+      args: ['--renderer-process-limit=3', '--js-flags=--max-old-space-size=1024'],
+    })
+    try {
+      await run('test:e2e', [], { ...process.env, OPENPANEL_CHECK_BROWSER: browser.wsEndpoint() })
+    } finally {
+      await browser.close()
+    }
+  }
   if (!pages) await run('test:mcp')
 }

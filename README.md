@@ -98,7 +98,7 @@ After `npm ci` with Chromium installed, choose a command based on the change.
 
 The incremental command keeps all unit tests, lint, both builds, package verification and performance budgets. For edits confined to the OMIP library, sorting or catalog, PDF export, OpenSuite exchange or project action dialog, it runs the corresponding Chromium workflows and omits MCP. Other paths, additions, deletions, untracked files, empty diffs and missing bases trigger full checks. Use `npm run check:changed -- --working-tree` to compare only the current files with HEAD. Run the full check before shipping.
 
-Vitest runs two isolated workers alongside lint and builds. Browser workflows run one at a time afterward. Playwright records a trace on the first retry. Run `npm run test:e2e -- --trace retain-on-failure` for local failure traces without retries.
+Vitest runs two isolated workers alongside lint and builds. The full and Pages checks then run up to three isolated Playwright contexts in one Chromium browser over a temporary loopback connection. The appearance matrix runs early so other workflows can finish alongside it. Incremental browser checks, standalone tests and optional export captures stay serial. MCP starts only after the browser suite closes. Playwright records a trace on the first retry. Run `npm run test:e2e -- --trace retain-on-failure` for local failure traces without retries.
 
 ## Private MCP session
 
