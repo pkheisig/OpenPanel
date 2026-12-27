@@ -224,11 +224,18 @@ async function exercise(call) {
   await act('editor.cancel-clear', 'Cancel', s => !s.dialogs.length && tree('Marker for APC')(s))
   await click('Clear project panel')
   await act('editor.clear', 'Clear panel', tree('(0 colors)'))
-  await act('editor.undo', 'Undo last edit', tree('(2 colors)'))
-  await act('editor.redo', 'Redo last edit', tree('(0 colors)'))
-  for (const [shortcut, expected] of [['Control+z', '(2 colors)'], ['Control+Shift+z', '(0 colors)'], ['Control+z', '(2 colors)']]) {
+  // The color count changes before the async restore releases the history controls.
+  // Wait for the next action to be enabled before sending a single shortcut.
+  const restored = (count, next) => s => s.tree.split('\n').some(line =>
+    line.includes('button "' + next + ' last edit"') && !line.includes('[disabled]'),
+  ) && tree(count)(s)
+  const undone = restored('(2 colors)', 'Redo')
+  const redone = restored('(0 colors)', 'Undo')
+  await act('editor.undo', 'Undo last edit', undone)
+  await act('editor.redo', 'Redo last edit', redone)
+  for (const [shortcut, expected] of [['Control+z', undone], ['Control+Shift+z', redone], ['Control+z', undone]]) {
     await key(shortcut)
-    await see('shortcut.' + shortcut, 'key', tree(expected))
+    await see('shortcut.' + shortcut, 'key', expected)
   }
   await edit('Panel name', 'Saved by shortcut')
   await key('Control+s')
