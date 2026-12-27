@@ -24,6 +24,7 @@
     "preview": "vite preview",
     "test:performance": "node scripts/check-panel-performance.mjs",
     "mcp": "node scripts/openpanel-mcp.mjs",
+    "test:mcp:production": "node --test tests-js/mcp-production.test.mjs",
     "test:mcp": "node --test tests-js/openpanel-mcp.test.mjs",
     "check:pages": "node scripts/check.mjs pages",
     "check:changed": "node scripts/check.mjs changed",

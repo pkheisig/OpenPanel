@@ -1,9 +1,16 @@
 import { build, preview } from 'vite'
 import { chromium } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
-import { launchPanel } from '../scripts/openpanel-browser.mjs'
+import { launchPanel, openPanel } from '../scripts/openpanel-browser.mjs'
 
 // Only this test entrypoint can choose fixtures. No fault controls in the tool protocol.
+const endpoint = process.env.OPENPANEL_CHECK_BROWSER
+
+function sharedBrowser() {
+  if (!/^ws:\/\/127\.0\.0\.1:\d+\/[a-zA-Z0-9-]+$/.test(endpoint)) throw Error('Expected local test browser')
+  return chromium.connect(endpoint)
+}
+
 async function offline() {
   const server = await preview({
     configFile: false, base: '/OpenPanel/', logLevel: 'silent',
@@ -11,7 +18,7 @@ async function offline() {
   })
   let browser
   try {
-    browser = await chromium.launch({ args: ['--renderer-process-limit=2', '--js-flags=--max-old-space-size=1024'] })
+    browser = endpoint ? await sharedBrowser() : await chromium.launch({ args: ['--renderer-process-limit=2', '--js-flags=--max-old-space-size=1024'] })
     const page = await browser.newPage()
     page.setDefaultTimeout(10000)
     await page.goto('http://127.0.0.1:' + server.httpServer.address().port + '/OpenPanel/')
@@ -29,7 +36,8 @@ async function offline() {
 
 export async function fixture(mode) {
   if (mode === 'offline') return offline()
-  const { browser, page } = await launchPanel()
+  const { browser, page } = endpoint ? await openPanel(await sharedBrowser()) : await launchPanel()
+  if (mode === 'standard') return { browser, page }
   try {
     const failOnce = route => route.fulfill({ status: 503, body: 'Test fixture unavailable' })
     await page.route('**/*aurora_spectra.csv*', failOnce, { times: 1 })

@@ -1,18 +1,23 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
-import { readFile } from 'node:fs/promises'
+import { buffer } from 'node:stream/consumers'
 import { setTimeout as delay } from 'node:timers/promises'
 import { expect } from '@playwright/test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
-import { launchPanel, observePanel, savedPanel } from '../scripts/openpanel-browser.mjs'
+import { together } from '../scripts/together.mjs'
+import { observePanel, savedPanel } from '../scripts/openpanel-browser.mjs'
 
 const serverPath = fileURLToPath(new URL('../scripts/openpanel-mcp.mjs', import.meta.url))
 
-async function connect(args = [serverPath]) {
+const endpoint = process.env.OPENPANEL_CHECK_BROWSER
+
+async function connect(mode) {
+  const args = mode ? ['tests-js/fixture-server.mjs', mode] : [serverPath]
+  const env = mode && endpoint ? { OPENPANEL_CHECK_BROWSER: endpoint } : undefined
   const client = new Client({ name: 'openpanel-check', version: '1' })
-  await client.connect(new StdioClientTransport({ command: process.execPath, args }))
+  await client.connect(new StdioClientTransport({ command: process.execPath, args, env }))
   async function call(tool, args = {}) {
     const response = await client.callTool({ name: 'openpanel_' + tool, arguments: args })
     if (response.isError) throw Error(tool + ': ' + response.content[0].text)
@@ -34,8 +39,7 @@ test('stdio rejects unknown controls, paths and unrequested file access', async 
 })
 
 // Independent input paths. Only the observations and the expected outcomes are shared.
-async function direct(open = launchPanel) {
-  const { browser, page } = await open()
+function direct({ browser, page }) {
   let chooser, download
   page.on('filechooser', value => { chooser = value })
   page.on('download', value => { download = value })
@@ -84,7 +88,7 @@ async function direct(open = launchPanel) {
       const file = download ?? await page.waitForEvent('download')
       download = undefined
       const name = file.suggestedFilename()
-      return { name, data: await readFile(await file.path(), name.endsWith('.pdf') ? 'base64' : 'utf8') }
+      return { name, data: (await buffer(await file.createReadStream())).toString(name.endsWith('.pdf') ? 'base64' : 'utf8') }
     },
     resize: async ({ handle, move }) => {
       const separator = button(handle, 'separator')
@@ -220,11 +224,18 @@ async function exercise(call) {
   await act('editor.cancel-clear', 'Cancel', s => !s.dialogs.length && tree('Marker for APC')(s))
   await click('Clear project panel')
   await act('editor.clear', 'Clear panel', tree('(0 colors)'))
-  await act('editor.undo', 'Undo last edit', tree('(2 colors)'))
-  await act('editor.redo', 'Redo last edit', tree('(0 colors)'))
-  for (const [shortcut, expected] of [['Control+z', '(2 colors)'], ['Control+Shift+z', '(0 colors)'], ['Control+z', '(2 colors)']]) {
+  // The color count changes before the async restore releases the history controls.
+  // Wait for the next action to be enabled before sending a single shortcut.
+  const restored = (count, next) => s => s.tree.split('\n').some(line =>
+    line.includes('button "' + next + ' last edit"') && !line.includes('[disabled]'),
+  ) && tree(count)(s)
+  const undone = restored('(2 colors)', 'Redo')
+  const redone = restored('(0 colors)', 'Undo')
+  await act('editor.undo', 'Undo last edit', undone)
+  await act('editor.redo', 'Redo last edit', redone)
+  for (const [shortcut, expected] of [['Control+z', undone], ['Control+Shift+z', redone], ['Control+z', undone]]) {
     await key(shortcut)
-    await see('shortcut.' + shortcut, 'key', tree(expected))
+    await see('shortcut.' + shortcut, 'key', expected)
   }
   await edit('Panel name', 'Saved by shortcut')
   await key('Control+s')
@@ -479,12 +490,28 @@ async function exercise(call) {
   return results
 }
 
-test('direct Chromium interaction and MCP stdio produce matching OpenPanel effects', async () => {
-  const ui = await direct()
-  const expected = await exercise(ui.call).finally(ui.close)
-  const { call, client } = await connect()
-  const actual = await exercise(call).finally(() => client.close())
+async function compare(mode, exercise) {
+  const { fixture } = await import('./panel-fixtures.mjs')
+  async function ui() {
+    const { call, close } = direct(await fixture(mode))
+    return exercise(call).finally(close)
+  }
+  async function stdio() {
+    const { call, client } = await connect(mode === 'standard' && !endpoint ? undefined : mode)
+    return exercise(call).finally(() => client.close())
+  }
+
+  // With the shared browser each side owns an isolated context. Standalone
+  // runs launch their own browsers, so keep those serial.
+  const [expected, actual] = endpoint
+    ? await together([ui(), stdio()])
+    : [await ui(), await stdio()]
   assert.deepEqual(actual, expected)
+  return actual
+}
+
+test('direct Chromium interaction and MCP stdio produce matching OpenPanel effects', async () => {
+  const actual = await compare('standard', exercise)
   if (process.env.OPENPANEL_ACTION_EVIDENCE === '1') {
     for (const { id, tool, effect } of actual) console.log('MATCH', JSON.stringify({ id, tool, effect }))
   }
@@ -492,7 +519,6 @@ test('direct Chromium interaction and MCP stdio produce matching OpenPanel effec
 
 for (const mode of ['retry', 'host', 'offline']) {
   test('direct browser and stdio agree on ' + mode, async () => {
-    const { fixture } = await import('./panel-fixtures.mjs')
     async function run(call) {
       const observations = []
       const button = name => call('activate', { role: 'button', name })
@@ -535,11 +561,7 @@ for (const mode of ['retry', 'host', 'offline']) {
       }
       return observations
     }
-    const ui = await direct(() => fixture(mode))
-    const expected = await run(ui.call).finally(ui.close)
-    const { client, call } = await connect(['tests-js/fixture-server.mjs', mode])
-    const actual = await run(call).finally(() => client.close())
-    assert.deepEqual(actual, expected)
+    await compare(mode, run)
   })
 }
 

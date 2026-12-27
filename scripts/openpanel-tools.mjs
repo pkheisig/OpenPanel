@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises'
+import { buffer } from 'node:stream/consumers'
 import { observePanel, savedPanel } from './openpanel-browser.mjs'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
@@ -154,7 +154,7 @@ tool('download', 'Receive the most recent export once, after using its menu, sho
   download = undefined
   try {
     const name = file.suggestedFilename()
-    const bytes = await readFile(await file.path())
+    const bytes = await buffer(await file.createReadStream())
     if (bytes.length > ceiling) throw Error('Download exceeds 8 MiB')
     const encoding = name.endsWith('.pdf') ? 'base64' : 'utf8'
     return { name, encoding, data: bytes.toString(encoding) }
